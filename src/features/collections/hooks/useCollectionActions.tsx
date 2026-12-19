@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { isAxiosError } from 'axios';
@@ -14,6 +15,7 @@ import { shareActionErrorMessage } from '@/features/library/utils/shareErrors';
 import { sharePlaylist } from '@/features/library/utils/sharePlaylist';
 import { canDeletePlaylist } from '@/features/library/utils/playlistGuards';
 import { playlistShareAction } from '../utils/playlistShareAction';
+import { SHARE_LINK_BASE } from '@/lib/shareLinkBase';
 import type { Collection, CollectionTrack } from '../types';
 
 // ── Collection actions: rename / delete / remove / share ───────────
@@ -90,7 +92,7 @@ export function useCollectionActions(deps: {
             toast.success('Playlist deleted');
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             router.replace('/library');
-        } catch (error) {
+        } catch {
             toast.error('Failed to delete playlist');
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         } finally {
@@ -110,11 +112,27 @@ export function useCollectionActions(deps: {
                 trackCount: collection.tracks.length,
             })
             : null;
+    // Remote albums share their collection link directly (no publish flow);
+    // the header button disables itself on empty albums.
+    const isRemoteAlbum = !!collection
+        && collection.type === 'album'
+        && collection.isRemote
+        && !collection.isMix;
     // Favorites shares like every other playlist (only Delete is withheld).
-    const canShare = shareAction !== null;
+    const canShare = shareAction !== null || isRemoteAlbum;
 
     const handleSharePress = useCallback(() => {
-        if (!collection || !shareAction) return;
+        if (!collection) return;
+        if (isRemoteAlbum) {
+            const url = `${SHARE_LINK_BASE}/collections/${collection.id}?isRemote=true`;
+            Share.share({
+                title: 'Sonic',
+                message: `Check out ${collection.title} album on Sonic 🎵\n${url}`,
+                url,
+            }).catch(() => { });
+            return;
+        }
+        if (!shareAction) return;
         switch (shareAction.kind) {
             case 'empty':
                 toast.error('Add a song first');
@@ -129,7 +147,7 @@ export function useCollectionActions(deps: {
                 setPlaylistToShare(toActionPlaylist(collection));
                 return;
         }
-    }, [collection, shareAction, toast]);
+    }, [collection, shareAction, toast, isRemoteAlbum]);
 
     const confirmSharePublish = async () => {
         if (!playlistToShare || isSharing) return;

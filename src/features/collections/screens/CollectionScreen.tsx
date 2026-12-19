@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { BackHandler, View, ActivityIndicator, Platform } from 'react-native';
+import { BackHandler, View, Platform } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
@@ -9,6 +9,7 @@ import { useHomeSection } from '@/features/home/hooks/useFeedSections';
 import { MIX_SECTION_IDS } from '@/features/home/types';
 import type { HomeSectionId } from '@/features/home/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
+import CollectionSkeleton from '../components/CollectionSkeleton';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CollectionTrack } from '../types';
@@ -24,6 +25,8 @@ import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
 import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import SongListCard from '../components/SongListCard';
+import { useAuth } from '@/features/auth';
+import { isFavoritesPlaylist } from '@/features/library/utils/favoritesFirst';
 import { AddPlaylistModal } from '@/features/library/components/AddPlaylistModal';
 import { DeletePlaylistDialog } from '@/features/library/components/DeletePlaylistDialog';
 import { SharePlaylistDialog } from '@/features/library/components/SharePlaylistDialog';
@@ -79,11 +82,20 @@ export const CollectionScreen = () => {
     const isError = isMix ? mixQuery.isError && !mixQuery.data : isRegularError;
     const refetch = isMix ? mixQuery.refetch : refetchRegular;
 
+    const { user } = useAuth();
+    const isFavorite = !!collection && isFavoritesPlaylist(
+        { id: collection.id, isSystem: collection.isSystem },
+        user?.favoritesPlaylistId,
+    );
+
     const currentSong = usePlaybackStore((s) => s.currentSong);
     const playlistMeta = usePlaybackStore((s) => s.playlistMeta);
     const listMeta = usePlaybackStore((s) => s.listMeta);
+    const playbackStatus = usePlaybackStore((s) => s.status);
     const isThisQueueActive = playlistMeta?.playlistId === collection?.id
         || listMeta?.listId === collection?.id;
+    const isThisLoaded = isThisQueueActive
+        && (playbackStatus === 'playing' || playbackStatus === 'loading' || playbackStatus === 'paused');
 
     const router = useRouter();
     const navigation = useNavigation();
@@ -140,8 +152,9 @@ export const CollectionScreen = () => {
     }, [collection?.artwork]);
 
     const { colors: artworkColors } = useArtworkColors(artworkUrl);
-    const hero = artworkColors?.gradient ?? FALLBACK_ARTWORK_COLORS.gradient;
-    const heroBase = artworkColors?.base ?? FALLBACK_ARTWORK_COLORS.base;
+    // Sanitised `#rrggbb` tint (`primary` is always a valid hex string,
+    // unlike the raw `base`); fallback matches the service default.
+    const tintHex = artworkColors?.primary ?? FALLBACK_ARTWORK_COLORS.primary;
 
     // ── Scroll tracking ──────────────────────────────────────────────────────
     const scrollHandler = useAnimatedScrollHandler({
@@ -151,7 +164,7 @@ export const CollectionScreen = () => {
         },
     });
 
-    const { play, playPlaylist, playList, playNext, addToQueue, skipToPlaylistIndex, skipToListIndex, removeFromQueueBySongId } = usePlayer();
+    const { play, playPlaylist, playList, playNext, addToQueue, skipToPlaylistIndex, skipToListIndex, removeFromQueueBySongId, pause, resume } = usePlayer();
 
     const { handlePlay, handleSongPress, handlePlayNext, handleAddToQueue } =
         useCollectionPlayback({
@@ -167,6 +180,20 @@ export const CollectionScreen = () => {
             skipToPlaylistIndex,
             skipToListIndex,
         });
+
+    // One toggle for the hero pill + sticky header: play when this
+    // collection is not loaded, pause/resume once it is the active queue.
+    const handleTogglePlay = useCallback(() => {
+        if (!isThisLoaded) {
+            handlePlay();
+            return;
+        }
+        if (playbackStatus === 'playing') {
+            pause();
+        } else if (playbackStatus === 'paused') {
+            void resume();
+        }
+    }, [handlePlay, isThisLoaded, playbackStatus, pause, resume]);
 
     const {
         playlistToDelete,
@@ -196,7 +223,7 @@ export const CollectionScreen = () => {
 
     // ── List ─────────────────────────────────────────────────────────────────
     const renderItem = useCallback(
-        ({ item }: { item: CollectionTrack }) => {
+        ({ item, index }: { item: CollectionTrack; index: number }) => {
             const isActive = !!currentSong && (
                 (!!item.songId && item.songId === currentSong.id) ||
                 (!!item.youtubeId && !!currentSong.youtubeId && item.youtubeId === currentSong.youtubeId) ||
@@ -212,11 +239,13 @@ export const CollectionScreen = () => {
                     onAddToQueue={handleAddToQueue}
                     isActive={isActive}
                     hideShare={!!collection?.isMix}
+                    trackNumber={collection?.type === 'album' ? index + 1 : undefined}
+                    showArtwork={collection?.type !== 'album'}
                     onRemove={canRemoveSongs && !isRemoving ? handleRemoveSong : undefined}
                 />
             );
         },
-        [handleSongPress, handlePlayNext, handleAddToQueue, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix]
+        [handleSongPress, handlePlayNext, handleAddToQueue, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix, collection?.type]
     );
 
     const keyExtractor = useCallback((item: CollectionTrack) => item.id, []);
@@ -236,15 +265,18 @@ export const CollectionScreen = () => {
             <View className="mb-1">
                 <CollectionAlbumHeader
                     collection={collection!}
-                    baseColor={heroBase}
                     onPlay={handlePlay}
+                    onTogglePlay={handleTogglePlay}
+                    isThisLoaded={isThisLoaded}
+                    playbackStatus={playbackStatus}
+                    isFavorite={isFavorite}
                     onMorePress={handleMorePress}
                     onSharePress={handleSharePress}
                     canShare={canShare}
                 />
             </View>
         ),
-        [collection, heroBase, handlePlay, handleMorePress, handleSharePress, canShare]
+        [collection, handlePlay, handleTogglePlay, isThisLoaded, playbackStatus, isFavorite, handleMorePress, handleSharePress, canShare]
     );
 
     // ── Empty state ──────────────────────────────────────────────────────────
@@ -273,7 +305,7 @@ export const CollectionScreen = () => {
     );
 
     const contentStyle = useMemo(
-        () => ({ paddingTop: insets.top + 20, paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }),
+        () => ({ paddingTop: insets.top + 56, paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }),
         [insets.top, insets.bottom]
     );
 
@@ -282,11 +314,23 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     if (isLoading) {
         return (
-            <View className="flex-1 items-center justify-center bg-background">
-                <ActivityIndicator size="large" color="#FFD54F" />
-                <Text className="text-muted-foreground mt-4 text-sm font-sans">
-                    Loading collection…
-                </Text>
+            <View className="flex-1 bg-background">
+                <StickyCollectionHeader
+                    scrollY={scrollY}
+                    title=""
+                    insets={insets}
+                    threshold={HEADER_THRESHOLD}
+                    tracksLength={0}
+                    onBack={goBack}
+                />
+                <Animated.ScrollView
+                    onScroll={scrollHandler}
+                    scrollEventThrottle={16}
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={contentStyle}
+                >
+                    <CollectionSkeleton />
+                </Animated.ScrollView>
             </View>
         );
     }
@@ -296,25 +340,35 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     if (isError || !collection) {
         return (
-            <View className="flex-1 items-center justify-center bg-background px-8">
-                <View className="bg-white/5 p-5 rounded-full mb-5">
-                    <Icon as={AlertCircle} size={40} className="text-muted-foreground" />
+            <View className="flex-1 bg-background">
+                <StickyCollectionHeader
+                    scrollY={scrollY}
+                    title=""
+                    insets={insets}
+                    threshold={HEADER_THRESHOLD}
+                    tracksLength={0}
+                    onBack={goBack}
+                />
+                <View className="flex-1 items-center justify-center px-8">
+                    <View className="bg-white/5 p-5 rounded-full mb-5">
+                        <Icon as={AlertCircle} size={40} className="text-muted-foreground" />
+                    </View>
+                    <Text className="text-foreground text-lg font-display mb-2 text-center">
+                        {"Couldn't load collection"}
+                    </Text>
+                    <Text className="text-muted-foreground text-sm text-center mb-8">
+                        {"It might be unavailable or there's a connection issue."}
+                    </Text>
+                    <AnimatedPressable
+                        onPress={() => refetch()}
+                        scaleTo={0.95}
+                        feedback="snappy"
+                        className="flex-row items-center gap-2 bg-amber-300 px-7 py-3 rounded-full"
+                    >
+                        <Icon as={RefreshCw} size={16} className="text-black" />
+                        <Text className="text-black font-semibold">Try Again</Text>
+                    </AnimatedPressable>
                 </View>
-                <Text className="text-foreground text-lg font-display mb-2 text-center">
-                    {"Couldn't load collection"}
-                </Text>
-                <Text className="text-muted-foreground text-sm text-center mb-8">
-                    {"It might be unavailable or there's a connection issue."}
-                </Text>
-                <AnimatedPressable
-                    onPress={() => refetch()}
-                    scaleTo={0.95}
-                    feedback="snappy"
-                    className="flex-row items-center gap-2 bg-amber-300 px-7 py-3 rounded-full"
-                >
-                    <Icon as={RefreshCw} size={16} className="text-black" />
-                    <Text className="text-black font-semibold">Try Again</Text>
-                </AnimatedPressable>
             </View>
         );
     }
@@ -324,10 +378,12 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     return (
         <View className="flex-1 bg-background">
+            {/* Top-anchored atmospheric wash: rich behind the hero, fading
+                to crisp #0a0a0a before the track list (no #000000 seam). */}
             <LinearGradient
-                colors={hero.colors}
-                locations={hero.locations}
-                className="absolute inset-0"
+                colors={[tintHex, 'rgba(10,10,10,0.65)', '#0a0a0a']}
+                locations={[0, 0.55, 1]}
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 460 }}
                 pointerEvents="none"
             />
 
@@ -338,6 +394,9 @@ export const CollectionScreen = () => {
                 threshold={HEADER_THRESHOLD}
                 tracksLength={collection.tracks.length}
                 onBack={goBack}
+                onTogglePlay={handleTogglePlay}
+                isThisLoaded={isThisLoaded}
+                playbackStatus={playbackStatus}
             />
 
             <Animated.FlatList

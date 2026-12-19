@@ -1,94 +1,42 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Dimensions, InteractionManager } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Dimensions, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Collection } from '../types';
-import { Play, Share2, Shuffle, EllipsisVertical } from 'lucide-react-native';
+import { Play, Pause, Share2, Shuffle, EllipsisVertical } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import AnimatedPressable from '@/components/AnimatedPressable';
-import Animated, {
-    useSharedValue,
-    useAnimatedStyle,
-    withTiming,
-    withDelay,
-    Easing,
-} from 'react-native-reanimated';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { PlaylistArtwork } from '@/features/library';
 import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
 import { usePlayer } from '@/features/playback';
-
+import { cn } from '@/lib/utils';
+import type { PlaybackStatus } from '@/features/playback/types';
 
 const { width } = Dimensions.get('window');
-const HEADER_IMAGE_SIZE = width * 0.58;
-
-// ─── PERFORMANCE NOTE ─────────────────────────────────────────────────────────
-// Entrance animations are deferred with InteractionManager.runAfterInteractions
-// so they don't compete with the initial FlatList render burst.
-// ─────────────────────────────────────────────────────────────────────────────
+const HEADER_IMAGE_SIZE = Math.round(width * 0.54);
 
 interface CollectionHeaderProps {
     collection: Collection;
-    baseColor: string;
     onPlay?: () => void;
+    /** Play/Pause/Resume toggle owned by the screen (also drives the sticky header). */
+    onTogglePlay?: () => void;
+    isThisLoaded?: boolean;
+    playbackStatus?: PlaybackStatus;
+    /** Favorites heart tile (screen-computed via isFavoritesPlaylist). */
+    isFavorite?: boolean;
     onMorePress?: () => void;
     /** Playlist share press (same decision as the More-drawer Share item). */
     onSharePress: () => void;
-    /** False outside the local-playlist detail (remote/mix/album): no Share button. */
+    /** False outside shareable collections (mixes): no Share button. */
     canShare: boolean;
 }
 
-export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay, onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
+export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onTogglePlay, isThisLoaded = false, playbackStatus, isFavorite = false, onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
     const releaseYear = collection.releaseDate
         ? new Date(collection.releaseDate).getFullYear()
         : null;
+    const hasReleaseYear = releaseYear !== null && !Number.isNaN(releaseYear);
 
-    // ── Shared values (initialised to hidden) ────────────────────────────────
-    const artworkOpacity = useSharedValue(0);
-    const artworkScale = useSharedValue(0.9);
-
-    const metaOpacity = useSharedValue(0);
-    const metaTranslateY = useSharedValue(16);
-
-    const controlsOpacity = useSharedValue(0);
-    const controlsTranslateY = useSharedValue(16);
-
-    // Deferred so animations start AFTER the list's initial render completes
-    const taskRef = useRef<ReturnType<typeof InteractionManager.runAfterInteractions> | null>(null);
-
-    useEffect(() => {
-        taskRef.current = InteractionManager.runAfterInteractions(() => {
-            // Artwork
-            artworkOpacity.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) });
-            artworkScale.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) });
-
-            // Meta row — 120 ms after artwork
-            metaOpacity.value = withDelay(120, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }));
-            metaTranslateY.value = withDelay(120, withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) }));
-
-            // Controls — 220 ms after artwork
-            controlsOpacity.value = withDelay(220, withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }));
-            controlsTranslateY.value = withDelay(220, withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) }));
-        });
-
-        return () => taskRef.current?.cancel();
-    }, []);
-
-    // ── Animated styles ──────────────────────────────────────────────────────
-    const artworkStyle = useAnimatedStyle(() => ({
-        opacity: artworkOpacity.value,
-        transform: [{ scale: artworkScale.value }],
-    }));
-
-    const metaStyle = useAnimatedStyle(() => ({
-        opacity: metaOpacity.value,
-        transform: [{ translateY: metaTranslateY.value }],
-    }));
-
-    const controlsStyle = useAnimatedStyle(() => ({
-        opacity: controlsOpacity.value,
-        transform: [{ translateY: controlsTranslateY.value }],
-    }));
-
-    const artworkUrl = React.useMemo(() => {
+    const artworkUrl = useMemo(() => {
         if (!collection.artwork) return undefined;
         if (Array.isArray(collection.artwork)) {
             return collection.artwork;
@@ -96,127 +44,204 @@ export const CollectionAlbumHeader = React.memo(({ collection, baseColor, onPlay
         return [collection.artwork];
     }, [collection.artwork]);
 
-    // ── Playback state ───────────────────────────────────────────────────────
-    // Fine-grained selectors so the header only re-renders when these two
-    // values change — not on every position tick.
-    const playlistMeta = usePlaybackStore(s => s.playlistMeta);
-    const listMeta = usePlaybackStore(s => s.listMeta);
-    const status = usePlaybackStore(s => s.status);
-    const isThisPlaying = (playlistMeta?.playlistId === collection.id || listMeta?.listId === collection.id)
-        && (status === 'playing' || status === 'loading' || status === 'paused');
-
     // Shared shuffle setting (same toggle as the queue drawer button).
     const shuffleEnabled = usePlaybackStore(s => s.shuffleEnabled);
     const { toggleShuffle } = usePlayer();
 
+    const description = collection.description?.trim() ? collection.description.trim() : null;
+    const eyebrow = collection.isMix
+        ? 'MIX'
+        : collection.type === 'playlist'
+            ? 'PLAYLIST'
+            : 'ALBUM';
+    const showVisibilityPill = !collection.isMix
+        && collection.type === 'playlist'
+        && !collection.isRemote;
 
+    const metaParts: { label: string; strong?: boolean }[] = [];
+    if (collection.artist?.trim()) {
+        metaParts.push({ label: collection.artist.trim(), strong: true });
+    }
+    metaParts.push({
+        label: `${collection.tracks.length} ${collection.tracks.length === 1 ? 'song' : 'songs'}`,
+    });
+    if (hasReleaseYear) {
+        metaParts.push({ label: String(releaseYear) });
+    }
+    if (collection.type === 'album' && collection.genre?.trim()) {
+        metaParts.push({ label: collection.genre.trim() });
+    }
 
+    const isEmpty = collection.tracks.length === 0;
+    const isBusy = isThisLoaded && playbackStatus === 'loading';
+    const isPlayingNow = isThisLoaded && playbackStatus === 'playing';
+    const pillDisabled = isEmpty || isBusy;
+    const pillLabel = isBusy
+        ? 'Loading'
+        : isPlayingNow
+            ? 'Pause'
+            : isThisLoaded && playbackStatus === 'paused'
+                ? 'Resume'
+                : 'Play';
+    const PillIcon = isPlayingNow ? Pause : Play;
 
     return (
-        <View className='items-center py-6 px-4'>
-
-            {/* ── Artwork ──────────────────────────────────────────────── */}
-            <Animated.View className={"rounded-xl overflow-hidden"} style={[
-                {
+        <View className="items-center px-5 pt-3 pb-6">
+            {/* ── Artwork (visible on frame 1 — no deferred entrance) ──── */}
+            <View
+                className="rounded-2xl overflow-hidden border border-white/10 bg-secondary/40"
+                style={{
                     width: HEADER_IMAGE_SIZE,
                     height: HEADER_IMAGE_SIZE,
                     shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 14 },
-                    shadowOpacity: 0.6,
-                    shadowRadius: 22,
-                    elevation: 20,
-                }, artworkStyle]}>
-                <PlaylistArtwork thumbnailUrl={artworkUrl} />
-            </Animated.View>
+                    shadowOffset: { width: 0, height: 10 },
+                    shadowOpacity: 0.45,
+                    shadowRadius: 18,
+                    elevation: 14,
+                }}
+            >
+                <PlaylistArtwork
+                    thumbnailUrl={artworkUrl}
+                    isFavorite={isFavorite}
+                    isSystem={collection.isSystem}
+                    size={HEADER_IMAGE_SIZE}
+                />
+            </View>
 
             {/* ── Meta ─────────────────────────────────────────────────── */}
-            <Animated.View className={"mt-7 w-full items-start"} style={metaStyle}>
-                <Text className='text-[10px] tracking-[2px] text-muted-foreground mb-1'>
-                    {collection.type === 'playlist' ? 'PLAYLIST' : 'ALBUM'}
-                </Text>
+            <View className="mt-6 w-full items-start">
+                <View className="flex-row items-center gap-2 mb-1.5">
+                    <Text className="text-[10px] font-heading tracking-[2px] text-muted-foreground">
+                        {eyebrow}
+                    </Text>
+                    {showVisibilityPill && (
+                        <View
+                            className={cn(
+                                'rounded-full border px-2 py-0.5',
+                                collection.isPublic
+                                    ? 'bg-amber-300/10 border-amber-300/20'
+                                    : 'bg-white/5 border-white/10',
+                            )}
+                        >
+                            <Text
+                                className={cn(
+                                    'text-[9px] font-heading tracking-wider',
+                                    collection.isPublic ? 'text-amber-300' : 'text-muted-foreground',
+                                )}
+                            >
+                                {collection.isPublic ? 'Public' : 'Private'}
+                            </Text>
+                        </View>
+                    )}
+                </View>
                 <Text
                     className="text-2xl text-foreground font-display leading-tight"
                     numberOfLines={3}
                 >
                     {collection.title}
                 </Text>
+                {description ? (
+                    <Text
+                        className="mt-1.5 text-[13px] font-sans text-muted-foreground leading-snug"
+                        numberOfLines={3}
+                    >
+                        {description}
+                    </Text>
+                ) : null}
 
-                <View className="flex-row items-center mt-2 gap-1.5">
-                    <Text className="text-muted-foreground text-xs font-semibold">
-                        {collection.artist}
-                    </Text>
-                    <View className="w-1 h-1 bg-muted-foreground rounded-full" />
-                    <Text className="text-muted-foreground text-xs">
-                        {collection.tracks.length} songs
-                    </Text>
-                    {releaseYear ? (
-                        <>
-                            <View className="w-1 h-1 bg-muted-foreground rounded-full" />
-                            <Text className="text-muted-foreground text-xs">
-                                {releaseYear}
+                <View className="mt-2.5 flex-row flex-wrap items-center gap-1.5">
+                    {metaParts.map((part, index) => (
+                        <React.Fragment key={`${part.label}-${index}`}>
+                            {index > 0 && (
+                                <View className="w-1 h-1 bg-muted-foreground/60 rounded-full" />
+                            )}
+                            <Text
+                                className={cn(
+                                    'text-xs text-muted-foreground',
+                                    part.strong && 'font-semibold',
+                                )}
+                            >
+                                {part.label}
                             </Text>
-                        </>
-                    ) : null}
+                        </React.Fragment>
+                    ))}
                 </View>
-            </Animated.View>
+            </View>
 
             {/* ── Controls (playlists + albums) ─────────────────────────── */}
             {(collection.type === 'playlist' || collection.type === 'album') && (
-                <Animated.View className={"flex-row items-center gap-5 mt-6 w-full"} style={controlsStyle}>
+                <View className="mt-5 flex-row items-center gap-3 w-full">
+                    {/* Primary Play / Pause pill (Sonic amber CTA) */}
+                    <AnimatedPressable
+                        className="bg-amber-300 rounded-full h-11 flex-row items-center justify-center gap-2 px-6"
+                        pressableStyle={{ height: 44 }}
+                        feedback="timing"
+                        pressedOpacity={0.75}
+                        scaleTo={0.96}
+                        disabled={pillDisabled}
+                        disabledOpacity={isBusy ? 0.9 : 0.45}
+                        onPress={onTogglePlay ?? onPlay}
+                        accessibilityLabel={pillLabel}
+                    >
+                        {isBusy ? (
+                            <ActivityIndicator size="small" color="#0a0a0a" />
+                        ) : (
+                            <Icon as={PillIcon} size={17} className="fill-black text-black" />
+                        )}
+                        <Text className="text-black font-sans-bold text-sm">{pillLabel}</Text>
+                    </AnimatedPressable>
 
-                    {/* Primary play / now-playing pill */}
-                    {isThisPlaying ? (
-                        <View
-                            className='flex-row items-center gap-2 px-5 py-2'
-                            style={{ backgroundColor: baseColor, borderRadius: 50, opacity: 0.9 }}
-                        >
-                            <Text className='text-white font-display text-sm'>Now Playing</Text>
-                        </View>
-                    ) : (
+                    {/* Shuffle shows for every list with tracks. */}
+                    <AnimatedPressable
+                        className={cn(
+                            'w-11 h-11 rounded-full items-center justify-center border',
+                            shuffleEnabled
+                                ? 'bg-amber-300/15 border-amber-300/40'
+                                : 'bg-white/5 border-white/10',
+                        )}
+                        disabled={isEmpty}
+                        hitSlopSize={10}
+                        scaleTo={0.9}
+                        feedback="snappy"
+                        onPress={() => void toggleShuffle()}
+                        accessibilityRole="button"
+                        accessibilityLabel={shuffleEnabled ? 'Turn shuffle off' : 'Turn shuffle on'}
+                        accessibilityState={{ selected: shuffleEnabled, disabled: isEmpty }}
+                    >
+                        <Icon as={Shuffle} size={19} className={shuffleEnabled ? 'text-amber-300' : 'text-foreground'} />
+                    </AnimatedPressable>
+
+                    {/* Share: local playlists + remote albums (never mixes). */}
+                    {canShare && !collection.isMix && (
                         <AnimatedPressable
-                            className={'flex-row items-center gap-2 px-5 py-2'}
-                            style={{ backgroundColor: baseColor, borderRadius: 50 }}
-                            feedback="timing"
-                            pressedOpacity={0.75}
-                            scaleTo={0.96}
-                            disabled={collection.tracks.length === 0}
-                            onPress={onPlay}
+                            className="w-11 h-11 rounded-full items-center justify-center border bg-white/5 border-white/10"
+                            disabled={isEmpty}
+                            hitSlopSize={10}
+                            scaleTo={0.9}
+                            feedback="snappy"
+                            onPress={onSharePress}
+                            accessibilityLabel="Share"
                         >
-                            <Icon as={Play} size={17} className="fill-white text-white" />
-                            <Text className='text-white font-display text-sm'>Play</Text>
+                            <Icon as={Share2} size={19} className="text-foreground" />
                         </AnimatedPressable>
                     )}
 
-                    {/* Shuffle shows for every list with tracks (playlists,
-                        albums, mixes share the one setting); share/more stay
-                        hidden where they are today (mixes, and albums — whose
-                        menu has no actions). */}
-                    <AnimatedPressable
-                        disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={() => void toggleShuffle()}
-                        accessibilityRole="button"
-                        accessibilityLabel={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"}
-                        accessibilityState={{ selected: shuffleEnabled, disabled: collection.tracks.length === 0 }}>
-                        <Icon as={Shuffle} size={20} className={shuffleEnabled ? "text-yellow-400" : "text-foreground"} />
-                    </AnimatedPressable>
-
+                    {/* More: owner playlists only, pinned to the right edge. */}
                     {!collection.isMix && collection.type === 'playlist' && (
-                        <>
-                            {canShare && (
-                                <AnimatedPressable disabled={collection.tracks.length === 0} hitSlopSize={14} scaleTo={0.78} feedback="snappy" onPress={onSharePress}>
-                                    <Icon as={Share2} size={20} className="text-foreground" />
-                                </AnimatedPressable>
-                            )}
-
-                            <AnimatedPressable hitSlopSize={14} scaleTo={1} feedback="snappy" pressedOpacity={0.5} onPress={onMorePress}>
-                                <Icon as={EllipsisVertical} size={20} className="text-foreground" />
-                            </AnimatedPressable>
-                        </>
+                        <AnimatedPressable
+                            className="w-11 h-11 rounded-full items-center justify-center border bg-white/5 border-white/10"
+                            style={{ marginLeft: 'auto' }}
+                            hitSlopSize={10}
+                            scaleTo={0.9}
+                            feedback="snappy"
+                            onPress={onMorePress}
+                            accessibilityLabel="More options"
+                        >
+                            <Icon as={EllipsisVertical} size={19} className="text-foreground" />
+                        </AnimatedPressable>
                     )}
-
-
-                </Animated.View>
+                </View>
             )}
-
         </View>
     );
 });

@@ -16,14 +16,18 @@ import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
+import { getListArtworkUrl } from '@/features/search/utils/artwork';
 
 const areEqual = (prev: SongListCardProps, next: SongListCardProps) =>
     prev.track.id === next.track.id &&
     prev.track.title === next.track.title &&
     prev.track.artist === next.track.artist &&
     prev.track.artwork === next.track.artwork &&
+    prev.track.duration === next.track.duration &&
     prev.isActive === next.isActive &&
     prev.hideShare === next.hideShare &&
+    prev.trackNumber === next.trackNumber &&
+    prev.showArtwork === next.showArtwork &&
     prev.onPress === next.onPress &&
     prev.onPlayNext === next.onPlayNext &&
     prev.onAddToQueue === next.onAddToQueue &&
@@ -39,11 +43,29 @@ interface SongListCardProps {
     /** Personalised mixes: rows expose no Share action. */
     hideShare?: boolean;
     onRemove?: (track: CollectionTrack) => void;
+    /** Album rows show their position instead of the repeated cover art. */
+    trackNumber?: number;
+    /** False for albums (track-number column instead); defaults to true. */
+    showArtwork?: boolean;
 }
 
-const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isActive = false, hideShare = false, onRemove }: SongListCardProps) => {
+// Only the active row mounts this, so non-active rows never subscribe to
+// playback-status changes.
+function ActiveAudioWave() {
+    const isPlaying = usePlaybackStore((s) => s.status === 'playing');
+    return (
+        <AudioWave
+            isPlaying={isPlaying}
+            barColor="#FCD34D"
+            barWidth={2}
+            maxHeight={16}
+            minHeight={2}
+        />
+    );
+}
+
+const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isActive = false, hideShare = false, onRemove, trackNumber, showArtwork = true }: SongListCardProps) => {
     const { open, close } = useBottomSheet();
-    const isPlaying = usePlaybackStore((s) => s.status === "playing");
 
     // Latest Ref Pattern to avoid unnecessary re-renders
     const onPressRef = useRef(onPress);
@@ -109,17 +131,26 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
             {
                 label: 'Play',
                 icon: <Icon as={Play} size={18} className="mr-2" />,
-                onPress: handlePress,
+                onPress: () => {
+                    handlePress();
+                    close();
+                },
             },
             ...(onPlayNext ? [{
                 label: 'Play Next',
                 icon: <Icon as={SkipForward} size={18} className="mr-2" />,
-                onPress: handlePlayNext,
+                onPress: () => {
+                    handlePlayNext();
+                    close();
+                },
             }] : []),
             ...(onAddToQueue ? [{
                 label: 'Add to Queue',
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
-                onPress: handleAddToQueue,
+                onPress: () => {
+                    handleAddToQueue();
+                    close();
+                },
             }] : []),
             ...(shareTarget && !hideShare ? [
                 {
@@ -127,6 +158,7 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
                     icon: <Icon as={Share2} size={18} className="mr-2" />,
                     onPress: () => {
                         shareSong({ ...shareTarget, trackName: track.title });
+                        close();
                     },
                 },
             ] : []),
@@ -142,7 +174,7 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
         }
 
         return items;
-    }, [handlePress, handlePlayNext, handleAddToQueue, onPlayNext, onAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget, hideShare]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, onPlayNext, onAddToQueue, handleRemove, onRemove, track.title, track.songId, shareTarget, hideShare, close]);
 
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
@@ -159,6 +191,13 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
         });
     }, [actions, open, track.artwork, track.artist, track.title]);
 
+    const durationSeconds = typeof track.duration === 'string'
+        ? parseInt(track.duration, 10)
+        : track.duration;
+    const durationLabel = Number.isFinite(durationSeconds) && durationSeconds > 0
+        ? `${Math.floor(durationSeconds / 60)}:${String(Math.floor(durationSeconds % 60)).padStart(2, '0')}`
+        : null;
+
     return (
         <View className="w-full relative overflow-hidden" style={{ height: 64 }}>
             <AnimatedPressable
@@ -170,22 +209,37 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
                 delayPressIn={80}
                 pressableStyle={{ flexDirection: 'row', alignItems: 'center', height: 64 }}
             >
-                {/* Artwork */}
-                <View className="w-12 h-12 bg-secondary/50 overflow-hidden ml-4 mr-3 rounded-md">
-                    {track.artwork ? (
-                        <Image
-                            source={{ uri: track.artwork }}
-                            style={{ width: '100%', height: '100%' }}
-                            contentFit="cover"
-                            transition={0}
-                            cachePolicy="memory-disk"
-                        />
-                    ) : (
-                        <View className="flex-1 items-center justify-center">
-                            <Mic2 size={20} color="#9ca3af" />
-                        </View>
-                    )}
-                </View>
+                {/* Album rows: track number instead of the repeated cover */}
+                {!showArtwork && trackNumber !== undefined ? (
+                    <View className="w-11 ml-3 mr-1 items-center justify-center">
+                        <Text
+                            className={cn(
+                                'text-sm font-heading-medium',
+                                isActive ? 'text-amber-300' : 'text-muted-foreground',
+                            )}
+                            style={{ fontVariant: ['tabular-nums'] }}
+                        >
+                            {trackNumber}
+                        </Text>
+                    </View>
+                ) : showArtwork ? (
+                    <View className="w-12 h-12 bg-secondary/50 overflow-hidden ml-4 mr-3 rounded-md">
+                        {track.artwork ? (
+                            <Image
+                                source={{ uri: getListArtworkUrl(track.artwork) ?? track.artwork }}
+                                style={{ width: '100%', height: '100%' }}
+                                contentFit="cover"
+                                transition={0}
+                                cachePolicy="memory-disk"
+                                recyclingKey={track.id}
+                            />
+                        ) : (
+                            <View className="flex-1 items-center justify-center">
+                                <Mic2 size={20} color="#9ca3af" />
+                            </View>
+                        )}
+                    </View>
+                ) : null}
 
                 {/* Text */}
                 <View className="flex-1 justify-center mr-2 py-2">
@@ -193,29 +247,30 @@ const SongListCard = React.memo(({ track, onPress, onPlayNext, onAddToQueue, isA
                         {track.title}
                     </Text> */}
                     <View className="min-w-0 flex-row items-end gap-2">
-                        {isActive && (
-                            <AudioWave
-                                isPlaying={isPlaying}
-                                barColor="#FCD34D"
-                                barWidth={2}
-                                maxHeight={16}
-                                minHeight={2}
-                            />
-                        )}
+                        {isActive && <ActiveAudioWave />}
                         <Text
                             numberOfLines={1}
                             className={cn(
-                                "min-w-0 flex-1 text-[16px] font-display leading-5",
+                                "min-w-0 flex-1 text-[15px] font-display leading-5",
                                 isActive ? "text-amber-300" : "text-foreground",
                             )}
                         >
                             {track.title}
                         </Text>
                     </View>
-                    <Text numberOfLines={1} className="text-sm text-muted-foreground mt-0.5">
-                        {`Song • ${track.artist}`}
+                    <Text numberOfLines={1} className="text-[13px] text-muted-foreground mt-0.5">
+                        {track.artist}
                     </Text>
                 </View>
+
+                {durationLabel ? (
+                    <Text
+                        className="text-xs text-muted-foreground/70 mr-1"
+                        style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                        {durationLabel}
+                    </Text>
+                ) : null}
 
                 {/* More options */}
                 <Button

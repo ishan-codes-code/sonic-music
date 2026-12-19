@@ -1,17 +1,20 @@
-import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import React, { useState } from 'react';
+import { View, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import Animated, {
     SharedValue,
     useAnimatedStyle,
+    useAnimatedReaction,
     interpolate,
     Extrapolation,
     useSharedValue,
     withSpring,
+    runOnJS,
 } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, Play, Pause } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import AnimatedPressable from '@/components/AnimatedPressable';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
+import type { PlaybackStatus } from '@/features/playback/types';
 
 // ─── PERFORMANCE NOTE ─────────────────────────────────────────────────────────
 // We intentionally use a STATIC BlurView at full intensity wrapped in an
@@ -32,6 +35,10 @@ interface StickyCollectionHeaderProps {
     tracksLength: number;
     /** Shared back handler (header arrow + Android hardware back in the screen). */
     onBack: () => void;
+    /** Scrolled-state Play/Pause toggle; omit (loading/error) to hide it. */
+    onTogglePlay?: () => void;
+    isThisLoaded?: boolean;
+    playbackStatus?: PlaybackStatus;
 }
 
 export const StickyCollectionHeader = React.memo(({
@@ -40,7 +47,10 @@ export const StickyCollectionHeader = React.memo(({
     insets,
     threshold,
     tracksLength,
-    onBack
+    onBack,
+    onTogglePlay,
+    isThisLoaded = false,
+    playbackStatus,
 }: StickyCollectionHeaderProps) => {
 
     // ── Blur container — opacity only, blur kernel is static ─────────────────
@@ -83,11 +93,48 @@ export const StickyCollectionHeader = React.memo(({
         ],
     }));
 
+    // ── Scrolled flag (touch-safety for the Play/Pause button) ──────────────
+    // Flipped ONLY on threshold crossing (zero per-frame JS work); an
+    // opacity-0 Pressable must never intercept touches before the threshold.
+    const [isScrolled, setIsScrolled] = useState(false);
+    const prevScrolled = useSharedValue(false);
+    useAnimatedReaction(
+        () => scrollY.value >= threshold,
+        (current) => {
+            'worklet';
+            if (current !== prevScrolled.value) {
+                prevScrolled.value = current;
+                runOnJS(setIsScrolled)(current);
+            }
+        },
+    );
+
+    // ── Play/Pause toggle fade (shares the title's fade window) ─────────────
+    const toggleStyle = useAnimatedStyle(() => ({
+        opacity: interpolate(
+            scrollY.value,
+            [threshold - 20, threshold + 30],
+            [0, 1],
+            Extrapolation.CLAMP
+        ),
+    }));
+
+    const isToggleLoading = isThisLoaded && playbackStatus === 'loading';
+    const isTogglePlaying = isThisLoaded && playbackStatus === 'playing';
+    const toggleDisabled = tracksLength === 0 || isToggleLoading;
+    const toggleLabel = isToggleLoading
+        ? 'Loading'
+        : isTogglePlaying
+            ? 'Pause'
+            : isThisLoaded && playbackStatus === 'paused'
+                ? 'Resume'
+                : 'Play';
+
     // ── Back button spring mount ─────────────────────────────────────────────
     const backScale = useSharedValue(0.82);
     React.useEffect(() => {
         backScale.value = withSpring(1, { damping: 16, stiffness: 220 });
-    }, []);
+    }, [backScale]);
 
     const backStyle = useAnimatedStyle(() => ({
         transform: [{ scale: backScale.value }],
@@ -126,7 +173,7 @@ export const StickyCollectionHeader = React.memo(({
                         hitSlopSize={10}
                         onPress={onBack}
                         accessibilityLabel="Go back"
-                        className="w-10 h-10 items-center justify-center rounded-full bg-white/10"
+                        className="w-10 h-10 items-center justify-center rounded-full bg-black/45 border border-white/10"
                     >
                         <Icon as={ChevronLeft} size={22} className="text-foreground" />
                     </AnimatedPressable>
@@ -144,12 +191,37 @@ export const StickyCollectionHeader = React.memo(({
                         numberOfLines={1}
                         className="text-[10px] text-muted-foreground font-sans tracking-wide mt-0.5"
                     >
-                        {tracksLength} tracks
+                        {tracksLength} {tracksLength === 1 ? 'song' : 'songs'}
                     </Animated.Text>
                 </Animated.View>
 
-                {/* Spacer to keep title centred */}
-                <View style={styles.spacer} />
+                {/* Scrolled Play/Pause (or spacer to keep the title balanced) */}
+                {onTogglePlay ? (
+                    <Animated.View
+                        style={toggleStyle}
+                        pointerEvents={isScrolled ? 'auto' : 'none'}
+                    >
+                        <AnimatedPressable
+                            scaleTo={0.85}
+                            feedback="snappy"
+                            hitSlopSize={10}
+                            onPress={onTogglePlay}
+                            disabled={toggleDisabled}
+                            accessibilityLabel={toggleLabel}
+                            className="w-10 h-10 items-center justify-center rounded-full bg-amber-300"
+                        >
+                            {isToggleLoading ? (
+                                <ActivityIndicator size="small" color="#0a0a0a" />
+                            ) : isTogglePlaying ? (
+                                <Icon as={Pause} size={18} className="text-black fill-black" />
+                            ) : (
+                                <Icon as={Play} size={18} className="text-black fill-black" />
+                            )}
+                        </AnimatedPressable>
+                    </Animated.View>
+                ) : (
+                    <View style={styles.spacer} />
+                )}
             </View>
         </View>
     );
@@ -167,7 +239,7 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     scrim: {
-        backgroundColor: 'rgba(0,0,0,0.32)',
+        backgroundColor: 'rgba(0,0,0,0.4)',
     },
     row: {
         flex: 1,
