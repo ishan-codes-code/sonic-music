@@ -1,17 +1,25 @@
-import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import Animated, {
     SharedValue,
     useAnimatedStyle,
+    useAnimatedReaction,
     interpolate,
     Extrapolation,
     useSharedValue,
     withSpring,
+    withTiming,
+    Easing,
+    cancelAnimation,
+    useReducedMotion,
+    interpolateColor,
+    runOnJS,
 } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, Play, Pause } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import AnimatedPressable from '@/components/AnimatedPressable';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
+import type { CollectionControlState } from '../utils/collectionControlState';
 
 // ─── PERFORMANCE NOTE ─────────────────────────────────────────────────────────
 // We intentionally use a STATIC BlurView at full intensity wrapped in an
@@ -24,6 +32,10 @@ import AnimatedPressable from '@/components/AnimatedPressable';
 
 const BLUR_INTENSITY = Platform.OS === 'ios' ? 60 : 40;
 
+// Neutral circle background while artwork colors extract (must match the
+// screen's pre-extraction accent). Never amber.
+const NEUTRAL_ACCENT = '#2a2a2a';
+
 interface StickyCollectionHeaderProps {
     scrollY: SharedValue<number>;
     title: string;
@@ -32,6 +44,14 @@ interface StickyCollectionHeaderProps {
     tracksLength: number;
     /** Shared back handler (header arrow + Android hardware back in the screen). */
     onBack: () => void;
+    /** Scrolled-state Play/Pause toggle; omit (loading/error) to hide it. */
+    onTogglePlay?: () => void;
+    /** Installed-queue control state (screen-derived; pending/loading = busy). */
+    controlState?: CollectionControlState;
+    /** Artwork-derived button accent (screen-computed; neutral while extracting). */
+    accentColor?: string;
+    /** Contrast-safe foreground to render on `accentColor`. */
+    onAccentColor?: string;
 }
 
 export const StickyCollectionHeader = React.memo(({
@@ -40,7 +60,11 @@ export const StickyCollectionHeader = React.memo(({
     insets,
     threshold,
     tracksLength,
-    onBack
+    onBack,
+    onTogglePlay,
+    controlState = 'idle',
+    accentColor = '#2a2a2a',
+    onAccentColor = '#FFFFFF',
 }: StickyCollectionHeaderProps) => {
 
     // ── Blur container — opacity only, blur kernel is static ─────────────────
@@ -83,11 +107,71 @@ export const StickyCollectionHeader = React.memo(({
         ],
     }));
 
+    // ── Scrolled flag (touch-safety for the Play/Pause button) ──────────────
+    // Flipped ONLY on threshold crossing (zero per-frame JS work); an
+    // opacity-0 Pressable must never intercept touches before the threshold.
+    const [isScrolled, setIsScrolled] = useState(false);
+    const prevScrolled = useSharedValue(false);
+    useAnimatedReaction(
+        () => scrollY.value >= threshold,
+        (current) => {
+            'worklet';
+            if (current !== prevScrolled.value) {
+                prevScrolled.value = current;
+                runOnJS(setIsScrolled)(current);
+            }
+        },
+    );
+
+    // ── Play/Pause toggle fade (shares the title's fade window) ─────────────
+    const toggleStyle = useAnimatedStyle(() => ({
+        opacity: interpolate(
+            scrollY.value,
+            [threshold - 20, threshold + 30],
+            [0, 1],
+            Extrapolation.CLAMP
+        ),
+    }));
+
+    // ── Accent transition (neutral while extracting → artwork accent) ─────
+    // First-seen accent (cache hit) renders settled; a later resolution
+    // animates ~200ms. Reduced motion snaps.
+    const reduceMotion = useReducedMotion();
+    const accentProgress = useSharedValue(1);
+    const seenAccentRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (seenAccentRef.current === accentColor) return;
+        const firstSeen = seenAccentRef.current === null;
+        seenAccentRef.current = accentColor;
+        if (firstSeen || reduceMotion) {
+            accentProgress.value = 1;
+            return;
+        }
+        accentProgress.value = 0;
+        accentProgress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+        return () => cancelAnimation(accentProgress);
+    }, [accentColor, reduceMotion, accentProgress]);
+
+    const accentBackgroundStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(accentProgress.value, [0, 1], [NEUTRAL_ACCENT, accentColor]),
+    }));
+
+    const isToggleLoading = controlState === 'pending' || controlState === 'loading';
+    const isTogglePlaying = controlState === 'playing';
+    const toggleDisabled = tracksLength === 0 || isToggleLoading;
+    const toggleLabel = isToggleLoading
+        ? 'Loading'
+        : isTogglePlaying
+            ? 'Pause'
+            : controlState === 'paused'
+                ? 'Resume'
+                : 'Play';
+
     // ── Back button spring mount ─────────────────────────────────────────────
     const backScale = useSharedValue(0.82);
     React.useEffect(() => {
         backScale.value = withSpring(1, { damping: 16, stiffness: 220 });
-    }, []);
+    }, [backScale]);
 
     const backStyle = useAnimatedStyle(() => ({
         transform: [{ scale: backScale.value }],
@@ -126,7 +210,7 @@ export const StickyCollectionHeader = React.memo(({
                         hitSlopSize={10}
                         onPress={onBack}
                         accessibilityLabel="Go back"
-                        className="w-10 h-10 items-center justify-center rounded-full bg-white/10"
+                        className="w-10 h-10 items-center justify-center rounded-full bg-black/45 border border-white/10"
                     >
                         <Icon as={ChevronLeft} size={22} className="text-foreground" />
                     </AnimatedPressable>
@@ -144,12 +228,38 @@ export const StickyCollectionHeader = React.memo(({
                         numberOfLines={1}
                         className="text-[10px] text-muted-foreground font-sans tracking-wide mt-0.5"
                     >
-                        {tracksLength} tracks
+                        {tracksLength} {tracksLength === 1 ? 'song' : 'songs'}
                     </Animated.Text>
                 </Animated.View>
 
-                {/* Spacer to keep title centred */}
-                <View style={styles.spacer} />
+                {/* Scrolled Play/Pause (or spacer to keep the title balanced) */}
+                {onTogglePlay ? (
+                    <Animated.View
+                        style={toggleStyle}
+                        pointerEvents={isScrolled ? 'auto' : 'none'}
+                    >
+                        <AnimatedPressable
+                            scaleTo={0.85}
+                            feedback="snappy"
+                            hitSlopSize={10}
+                            onPress={onTogglePlay}
+                            disabled={toggleDisabled}
+                            accessibilityLabel={toggleLabel}
+                            className="w-10 h-10 items-center justify-center rounded-full"
+                            style={[accentBackgroundStyle, { borderRadius: 999, overflow: 'hidden' }]}
+                        >
+                            {isToggleLoading ? (
+                                <ActivityIndicator size="small" color={onAccentColor} />
+                            ) : isTogglePlaying ? (
+                                <Icon as={Pause} size={18} color={onAccentColor} fill={onAccentColor} />
+                            ) : (
+                                <Icon as={Play} size={18} color={onAccentColor} fill={onAccentColor} className="ml-0.5" />
+                            )}
+                        </AnimatedPressable>
+                    </Animated.View>
+                ) : (
+                    <View style={styles.spacer} />
+                )}
             </View>
         </View>
     );
@@ -167,7 +277,7 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
     },
     scrim: {
-        backgroundColor: 'rgba(0,0,0,0.32)',
+        backgroundColor: 'rgba(0,0,0,0.4)',
     },
     row: {
         flex: 1,

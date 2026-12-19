@@ -1048,6 +1048,44 @@
   maxLength bounding it — 234→237). Share dialog unchanged (already scrollbar-free).
   Suites 862 green, `tsc --noEmit` clean. Sections reconciled: collections 12/1,871,
   library 27/2,531. Working tree: **378 files, 55,078 lines**. Re-baseline on commit.
+- Structural delta (feat/collection-redesign, on `7f1daab`): +`CollectionSkeleton`
+  (126, static loading skeleton); Collection page redesign — top-anchored
+  artwork-tint wash (`primary`, 460pt), skeleton loading with on-screen Back in
+  loading/error states, immediate-paint hero (amber Play/Pause/Resume pill,
+  description + Public/Private pill + year/genre meta, Favorites heart tile),
+  touch-safe scrolled Play/Pause in the sticky header, album track-number rows
+  + durations + row-drawer close fixes, remote-album Share link
+  (`useCollectionActions` 284→302; header 224→249, row 239→294, sticky 186→258,
+  screen 386→445). `tsc --noEmit` clean; node suites 897 green; lint clean on
+  `src/features/collections`. §7 refreshed in full from `wc -l` (absorbs
+  pre-existing drift in app/components/library/search/playback et al.):
+  collections 13/2,226. Working tree: **384 files, 56,759 lines**.
+  Re-baseline on commit.
+- Polish (feat/collection-redesign, on `31ea20e`): hero artwork
+  `min(0.62·width, 280)` (header + skeleton), non-blanking arrival settle
+  (cover 0.45→1; reduced-motion settled), artwork-accented buttons via
+  `controlTintFor` + `tinycolor.mostReadable` (amber fallback; hero pill,
+  sticky circle, active shuffle), plain-`ScrollView` loading state, sticky
+  Play optical `ml-0.5` (header 249→324, sticky 258→265, screen 445→462).
+  `tsc --noEmit` clean; suites 897 green; lint clean on collections.
+  Working tree: **384 files, 56,858 lines**. Re-baseline on commit.
+- Fixes (feat/collection-redesign, on `ac447a4`): artwork accent no longer
+  falls back to amber — `controlTintFor` as-is, neutral `#2a2a2a` while
+  extracting, headers animate neutral→accent ~200ms (cache hits settled),
+  palette warmed in `useCollection` on data arrival; remote-album share
+  failures toast; loading skeleton wrapped as an accessible progressbar;
+  hero/sticky controls bound to the INSTALLED queue via pure
+  `deriveCollectionControlState` (+test; pending = busy/no-op, installed =
+  `currentTrack !== null` on meta match). Header 324→354, sticky 265→296,
+  screen 462→478, `useCollection` 164→170. Suites 902 green, lint clean on
+  collections. Working tree: **386 files, 57,103 lines**. Re-baseline on commit.
+- Regression fix (feat/collection-redesign, on `c14c931`):
+  `deriveCollectionControlState` pending branch now returns `idle` when
+  status is `error`/`idle` (startup-failure/dead-service leaves meta set,
+  no track installed) so Play retries instead of a stuck disabled Loading;
+  stale `playing`/`loading` stay `pending` (util 51→61, test 109→137,
+  6 tests). Suites 903 green. Working tree: **386 files, 57,141 lines**.
+  Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1201,15 +1239,16 @@ src/features/
 │   └── utils/historyToken.ts  utils/historyTokenPolicy.ts  utils/historyTokenPolicy.test.ts
 │       utils/pendingAdminToken.ts  utils/pendingAdminToken.test.ts  utils/refreshError.ts
 │       utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts  utils/validation.test.ts
-├── collections/                  # unified album/playlist detail (12 files)
+├── collections/                  # unified album/playlist detail (15 files)
 │   ├── index.ts  types.ts
 │   ├── api/collections.api.ts         # fetchRemoteAlbum (iTunes lookup)
-│   ├── components/CollectionAlbumHeader.tsx  components/SongListCard.tsx
-│   ├── components/StickyCollectionHeader.tsx
+│   ├── components/CollectionAlbumHeader.tsx  components/CollectionSkeleton.tsx
+│   ├── components/SongListCard.tsx  components/StickyCollectionHeader.tsx
 │   ├── hooks/useCollection.ts         # remote-vs-local unification + mapping
 │   ├── hooks/useCollectionPlayback.ts   # Play all + song-press handling
 │   ├── hooks/useCollectionActions.tsx   # rename/delete/remove/share
 │   ├── utils/playlistShareAction.ts (+ .test.ts)  # detail share decision
+│   ├── utils/collectionControlState.ts (+ .test.ts)  # installed-queue control derivation
 │   └── screens/CollectionScreen.tsx
 ├── drawer/                       # global bottom sheet (5 files)
 │   ├── index.tsx                      # BottomSheetProvider + re-exports
@@ -1383,31 +1422,31 @@ layout constants (import-free leaf).
 | Area | Files | Lines |
 |------|------:|------:|
 | `src/api` | 3 | 734 |
-| `src/app` | 29 | 1,213 |
-| `src/components` | 24 | 2,584 |
-| `src/features/Toast` | 3 | 314 |
+| `src/app` | 29 | 1,255 |
+| `src/components` | 24 | 2,665 |
+| `src/features/Toast` | 3 | 318 |
 | `src/features/about` | 2 | 142 |
 | `src/features/app-validations` | 7 | 1,062 |
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
-| `src/features/auth` | 21 | 2,031 |
-| `src/features/collections` | 12 | 1,871 |
-| `src/features/drawer` | 5 | 272 |
+| `src/features/auth` | 21 | 2,055 |
+| `src/features/collections` | 15 | 2,608 |
+| `src/features/drawer` | 5 | 321 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 27 | 2,541 |
+| `src/features/library` | 30 | 2,796 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
-| `src/features/playback` | 92 | 18,444 |
+| `src/features/playback` | 92 | 18,649 |
 | `src/features/processing` | 2 | 55 |
-| `src/features/profile` | 1 | 88 |
-| `src/features/search` | 31 | 2,232 |
-| `src/features/server` | 40 | 13,309 |
+| `src/features/profile` | 1 | 114 |
+| `src/features/search` | 33 | 2,616 |
+| `src/features/server` | 40 | 13,367 |
 | `src/features/settings` | 5 | 487 |
 | `src/features/song` | 4 | 536 |
 | `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **378** | **55,291** |
+| **Total** | **386** | **57,141** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

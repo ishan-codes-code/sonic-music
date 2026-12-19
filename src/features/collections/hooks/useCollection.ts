@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchRemoteAlbum } from '../api/collections.api';
+import { extractArtworkColors } from '@/features/artwork-colors';
 import { libraryApi } from '@/features/library/api/library.api';
 import { Collection, CollectionTrack } from '../types';
 import { PlaylistWithSongs } from '@/features/library/types';
@@ -142,12 +143,17 @@ export const useCollection = (id: string, isRemote: boolean) => {
     const query = useQuery<CollectionResult, Error>({
         queryKey: ['collection', id, isRemote],
         queryFn: async () => {
-            if (isRemote) {
-                const raw = await fetchRemoteAlbum(id);
-                return mapRemoteToCollection(raw);
-            }
-            const playlist = await libraryApi.getPlaylistWithSongs(id);
-            return mapPlaylistToCollection(playlist);
+            const result = isRemote
+                ? mapRemoteToCollection(await fetchRemoteAlbum(id))
+                : mapPlaylistToCollection(await libraryApi.getPlaylistWithSongs(id));
+            // Warm the artwork palette as soon as data lands so the detail
+            // header usually paints its artwork-accented controls on first
+            // paint (module cache shared with useArtworkColors).
+            const warmUrl = Array.isArray(result.collection.artwork)
+                ? result.collection.artwork[0]
+                : result.collection.artwork;
+            if (warmUrl) void extractArtworkColors(warmUrl);
+            return result;
         },
         enabled: !!id,
         staleTime: 1000 * 60 * 60, // 1 hour
