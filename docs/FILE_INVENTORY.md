@@ -855,6 +855,14 @@
 > ARCHITECTURE §7 refreshed in full from `wc -l` (absorbs pre-existing drift
 > in app/components/library/search/playback et al.): collections 13/2,226.
 > Working tree: **384 files, 56,759 lines**. Re-baseline on commit.
+> Polish (feat/collection-redesign, on `31ea20e`): hero artwork
+> `min(0.62·width, 280)` (header + skeleton), non-blanking arrival settle
+> (cover 0.45→1; reduced-motion settled), artwork-accented buttons via
+> `controlTintFor` + `tinycolor.mostReadable` (amber fallback; hero pill,
+> sticky circle, active shuffle), plain-`ScrollView` loading state, sticky
+> Play optical `ml-0.5` (header 249→324, sticky 258→265, screen 445→462).
+> `tsc --noEmit` clean; suites 897 green; lint clean on collections.
+> Working tree: **384 files, 56,858 lines**. Re-baseline on commit.
 
 ## `src/api` — 3 files, 734 lines
 
@@ -1019,23 +1027,23 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 13 files, 2,226 lines
+## `src/features/collections` — 13 files, 2,325 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/collections/index.ts` | 4 | Barrel (screen, types, hook, API) |
 | `src/features/collections/types.ts` | 102 | `Collection`/`CollectionTrack` unified shapes + raw iTunes shapes (`CollectionTrack` carries shareable `youtubeId`/`externalId` + mix `trackKey`; `Collection.isMix`/`shareId`) |
 | `src/features/collections/api/collections.api.ts` | 46 | `fetchRemoteAlbum()` via iTunes lookup |
-| `src/features/collections/components/CollectionAlbumHeader.tsx` | 249 | Immediate-paint hero header: centered cover (`PlaylistArtwork` incl. Favorites heart via screen-passed `isFavorite`), MIX/PLAYLIST/ALBUM eyebrow + Public/Private pill, description, artist/songs/year/genre meta, amber Play/Pause/Resume/Loading pill (screen-owned toggle via props), glass shuffle/share/more circles; share for local playlists + remote albums, never mixes |
+| `src/features/collections/components/CollectionAlbumHeader.tsx` | 324 | Hero header: centered cover `min(0.62·width, 280)` (`PlaylistArtwork` incl. Favorites heart via screen-passed `isFavorite`) with mount-only non-blanking arrival settle (cover 0.45→1, reduced-motion settled), MIX/PLAYLIST/ALBUM eyebrow + Public/Private pill, description, artist/songs/year/genre meta, artwork-accented Play/Pause/Resume/Loading pill + active-shuffle tint (screen-owned toggle/accent via props), glass share/more circles; share for local playlists + remote albums, never mixes |
 | `src/features/collections/components/CollectionSkeleton.tsx` | 126 | Static loading skeleton (cover/meta/action/row placeholders, `#161616`/`#282828`, no animation) |
 | `src/features/collections/components/SongListCard.tsx` | 294 | Memoized track row with active/remove states (`hideShare` for mixes; youtube/trackKey payloads; screen-passed queue handlers); album track-number column (`trackNumber`/`showArtwork`), list-size artwork + `recyclingKey`, `m:ss` duration, active-only wave subscription (`ActiveAudioWave`), drawer actions close the sheet † |
-| `src/features/collections/components/StickyCollectionHeader.tsx` | 258 | Collapsing blur header on scroll (shared `onBack`, no router; `song(s)` subtitle; touch-safe scrolled Play/Pause via threshold-crossing `isScrolled` + `pointerEvents` gate) † |
+| `src/features/collections/components/StickyCollectionHeader.tsx` | 265 | Collapsing blur header on scroll (shared `onBack`, no router; `song(s)` subtitle; touch-safe scrolled artwork-accented Play/Pause via threshold-crossing `isScrolled` + `pointerEvents` gate, Play optical `ml-0.5`) † |
 | `src/features/collections/hooks/useCollection.ts` | 164 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection` |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
 | `src/features/collections/hooks/useCollectionActions.tsx` | 302 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites shares) + more-press drawer (Share + Edit for the owner on Favorites, no Delete); owns edit/delete/share modal state; remote albums share the direct collection link (`SHARE_LINK_BASE/collections/<id>?isRemote=true`) |
 | `src/features/collections/utils/playlistShareAction.ts` | 43 | Pure detail-screen share decision (sheet/dialog/empty/unavailable, zero imports; system playlists share) |
 | `src/features/collections/utils/playlistShareAction.test.ts` | 86 | `node:test` (4): empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
-| `src/features/collections/screens/CollectionScreen.tsx` | 445 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset; top-anchored `primary` wash, skeleton loading + on-screen Back in loading/error states, Favorites detection, hero/sticky Play/Pause toggle) |
+| `src/features/collections/screens/CollectionScreen.tsx` | 462 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset; top-anchored `primary` wash, skeleton loading (plain `ScrollView`, no `scrollY` bleed) + on-screen Back in loading/error states, Favorites detection, hero/sticky Play/Pause toggle, `controlTintFor` artwork accent for buttons) |
 
 ## `src/features/drawer` — 5 files, 272 lines
 

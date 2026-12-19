@@ -5,7 +5,7 @@ import { View, StyleSheet, Dimensions } from 'react-native';
 // action placeholders + song rows. No animation (matches ArtistSkeleton).
 
 const { width } = Dimensions.get('window');
-const COVER_SIZE = Math.round(width * 0.54);
+const COVER_SIZE = Math.min(Math.round(width * 0.62), 280);
 
 const styles = StyleSheet.create({
     container: {

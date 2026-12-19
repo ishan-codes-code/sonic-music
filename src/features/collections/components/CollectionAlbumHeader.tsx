@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { View, Dimensions, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Collection } from '../types';
@@ -10,9 +10,18 @@ import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
 import { usePlayer } from '@/features/playback';
 import { cn } from '@/lib/utils';
 import type { PlaybackStatus } from '@/features/playback/types';
+import Animated, {
+    useSharedValue,
+    useAnimatedStyle,
+    withTiming,
+    withDelay,
+    Easing,
+    cancelAnimation,
+    useReducedMotion,
+} from 'react-native-reanimated';
 
 const { width } = Dimensions.get('window');
-const HEADER_IMAGE_SIZE = Math.round(width * 0.54);
+const HEADER_IMAGE_SIZE = Math.min(Math.round(width * 0.62), 280);
 
 interface CollectionHeaderProps {
     collection: Collection;
@@ -23,6 +32,10 @@ interface CollectionHeaderProps {
     playbackStatus?: PlaybackStatus;
     /** Favorites heart tile (screen-computed via isFavoritesPlaylist). */
     isFavorite?: boolean;
+    /** Artwork-derived button accent (screen-computed, amber fallback). */
+    accentColor?: string;
+    /** Contrast-safe foreground to render on `accentColor`. */
+    onAccentColor?: string;
     onMorePress?: () => void;
     /** Playlist share press (same decision as the More-drawer Share item). */
     onSharePress: () => void;
@@ -30,7 +43,7 @@ interface CollectionHeaderProps {
     canShare: boolean;
 }
 
-export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onTogglePlay, isThisLoaded = false, playbackStatus, isFavorite = false, onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
+export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onTogglePlay, isThisLoaded = false, playbackStatus, isFavorite = false, accentColor = '#fcd34d', onAccentColor = '#0a0a0a', onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
     const releaseYear = collection.releaseDate
         ? new Date(collection.releaseDate).getFullYear()
         : null;
@@ -47,6 +60,59 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
     // Shared shuffle setting (same toggle as the queue drawer button).
     const shuffleEnabled = usePlaybackStore(s => s.shuffleEnabled);
     const { toggleShuffle } = usePlayer();
+
+    // ── Arrival settle (mount-only, runs immediately) ───────────────────────
+    // The cover never starts blank (opacity 0.45); meta/controls fade up
+    // quietly. Reduced motion renders settled with no animation. The parent
+    // memoizes this header per collection identity, so this plays once per
+    // open — playback-status re-renders never retrigger it.
+    const reduceMotion = useReducedMotion();
+    const artworkOpacity = useSharedValue(reduceMotion ? 1 : 0.45);
+    const artworkScale = useSharedValue(reduceMotion ? 1 : 0.94);
+    const metaOpacity = useSharedValue(reduceMotion ? 1 : 0);
+    const metaTranslateY = useSharedValue(reduceMotion ? 0 : 10);
+    const controlsOpacity = useSharedValue(reduceMotion ? 1 : 0);
+    const controlsTranslateY = useSharedValue(reduceMotion ? 0 : 12);
+
+    useEffect(() => {
+        if (reduceMotion) {
+            artworkOpacity.value = 1;
+            artworkScale.value = 1;
+            metaOpacity.value = 1;
+            metaTranslateY.value = 0;
+            controlsOpacity.value = 1;
+            controlsTranslateY.value = 0;
+            return;
+        }
+        const easing = Easing.out(Easing.cubic);
+        artworkOpacity.value = withTiming(1, { duration: 260, easing });
+        artworkScale.value = withTiming(1, { duration: 260, easing });
+        metaOpacity.value = withTiming(1, { duration: 240, easing });
+        metaTranslateY.value = withTiming(0, { duration: 240, easing });
+        controlsOpacity.value = withDelay(40, withTiming(1, { duration: 240, easing }));
+        controlsTranslateY.value = withDelay(40, withTiming(0, { duration: 240, easing }));
+        return () => {
+            cancelAnimation(artworkOpacity);
+            cancelAnimation(artworkScale);
+            cancelAnimation(metaOpacity);
+            cancelAnimation(metaTranslateY);
+            cancelAnimation(controlsOpacity);
+            cancelAnimation(controlsTranslateY);
+        };
+    }, [reduceMotion, artworkOpacity, artworkScale, metaOpacity, metaTranslateY, controlsOpacity, controlsTranslateY]);
+
+    const artworkAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: artworkOpacity.value,
+        transform: [{ scale: artworkScale.value }],
+    }));
+    const metaAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: metaOpacity.value,
+        transform: [{ translateY: metaTranslateY.value }],
+    }));
+    const controlsAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: controlsOpacity.value,
+        transform: [{ translateY: controlsTranslateY.value }],
+    }));
 
     const description = collection.description?.trim() ? collection.description.trim() : null;
     const eyebrow = collection.isMix
@@ -87,18 +153,21 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
 
     return (
         <View className="items-center px-5 pt-3 pb-6">
-            {/* ── Artwork (visible on frame 1 — no deferred entrance) ──── */}
-            <View
+            {/* ── Artwork (visible on frame 1; subtle settle on mount) ── */}
+            <Animated.View
                 className="rounded-2xl overflow-hidden border border-white/10 bg-secondary/40"
-                style={{
-                    width: HEADER_IMAGE_SIZE,
-                    height: HEADER_IMAGE_SIZE,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 10 },
-                    shadowOpacity: 0.45,
-                    shadowRadius: 18,
-                    elevation: 14,
-                }}
+                style={[
+                    {
+                        width: HEADER_IMAGE_SIZE,
+                        height: HEADER_IMAGE_SIZE,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 10 },
+                        shadowOpacity: 0.45,
+                        shadowRadius: 18,
+                        elevation: 14,
+                    },
+                    artworkAnimatedStyle,
+                ]}
             >
                 <PlaylistArtwork
                     thumbnailUrl={artworkUrl}
@@ -106,10 +175,10 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
                     isSystem={collection.isSystem}
                     size={HEADER_IMAGE_SIZE}
                 />
-            </View>
+            </Animated.View>
 
             {/* ── Meta ─────────────────────────────────────────────────── */}
-            <View className="mt-6 w-full items-start">
+            <Animated.View className="mt-6 w-full items-start" style={metaAnimatedStyle}>
                 <View className="flex-row items-center gap-2 mb-1.5">
                     <Text className="text-[10px] font-heading tracking-[2px] text-muted-foreground">
                         {eyebrow}
@@ -166,15 +235,15 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
                         </React.Fragment>
                     ))}
                 </View>
-            </View>
+            </Animated.View>
 
             {/* ── Controls (playlists + albums) ─────────────────────────── */}
             {(collection.type === 'playlist' || collection.type === 'album') && (
-                <View className="mt-5 flex-row items-center gap-3 w-full">
-                    {/* Primary Play / Pause pill (Sonic amber CTA) */}
+                <Animated.View className="mt-5 flex-row items-center gap-3 w-full" style={controlsAnimatedStyle}>
+                    {/* Primary Play / Pause pill (artwork-accented CTA) */}
                     <AnimatedPressable
-                        className="bg-amber-300 rounded-full h-11 flex-row items-center justify-center gap-2 px-6"
-                        pressableStyle={{ height: 44 }}
+                        className="rounded-full h-11 flex-row items-center justify-center gap-2 px-6"
+                        pressableStyle={{ height: 44, backgroundColor: accentColor }}
                         feedback="timing"
                         pressedOpacity={0.75}
                         scaleTo={0.96}
@@ -184,21 +253,22 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
                         accessibilityLabel={pillLabel}
                     >
                         {isBusy ? (
-                            <ActivityIndicator size="small" color="#0a0a0a" />
+                            <ActivityIndicator size="small" color={onAccentColor} />
                         ) : (
-                            <Icon as={PillIcon} size={17} className="fill-black text-black" />
+                            <Icon as={PillIcon} size={17} color={onAccentColor} fill={onAccentColor} />
                         )}
-                        <Text className="text-black font-sans-bold text-sm">{pillLabel}</Text>
+                        <Text className="font-sans-bold text-sm" style={{ color: onAccentColor }}>{pillLabel}</Text>
                     </AnimatedPressable>
 
                     {/* Shuffle shows for every list with tracks. */}
                     <AnimatedPressable
                         className={cn(
                             'w-11 h-11 rounded-full items-center justify-center border',
-                            shuffleEnabled
-                                ? 'bg-amber-300/15 border-amber-300/40'
-                                : 'bg-white/5 border-white/10',
+                            !shuffleEnabled && 'bg-white/5 border-white/10',
                         )}
+                        pressableStyle={shuffleEnabled
+                            ? { backgroundColor: `${accentColor}26`, borderColor: `${accentColor}66` }
+                            : undefined}
                         disabled={isEmpty}
                         hitSlopSize={10}
                         scaleTo={0.9}
@@ -208,7 +278,12 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
                         accessibilityLabel={shuffleEnabled ? 'Turn shuffle off' : 'Turn shuffle on'}
                         accessibilityState={{ selected: shuffleEnabled, disabled: isEmpty }}
                     >
-                        <Icon as={Shuffle} size={19} className={shuffleEnabled ? 'text-amber-300' : 'text-foreground'} />
+                        <Icon
+                            as={Shuffle}
+                            size={19}
+                            color={shuffleEnabled ? accentColor : undefined}
+                            className={shuffleEnabled ? undefined : 'text-foreground'}
+                        />
                     </AnimatedPressable>
 
                     {/* Share: local playlists + remote albums (never mixes). */}
@@ -240,7 +315,7 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
                             <Icon as={EllipsisVertical} size={19} className="text-foreground" />
                         </AnimatedPressable>
                     )}
-                </View>
+                </Animated.View>
             )}
         </View>
     );

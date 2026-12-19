@@ -39,6 +39,10 @@ interface StickyCollectionHeaderProps {
     onTogglePlay?: () => void;
     isThisLoaded?: boolean;
     playbackStatus?: PlaybackStatus;
+    /** Artwork-derived button accent (screen-computed, amber fallback). */
+    accentColor?: string;
+    /** Contrast-safe foreground to render on `accentColor`. */
+    onAccentColor?: string;
 }
 
 export const StickyCollectionHeader = React.memo(({
@@ -51,6 +55,8 @@ export const StickyCollectionHeader = React.memo(({
     onTogglePlay,
     isThisLoaded = false,
     playbackStatus,
+    accentColor = '#fcd34d',
+    onAccentColor = '#0a0a0a',
 }: StickyCollectionHeaderProps) => {
 
     // ── Blur container — opacity only, blur kernel is static ─────────────────
@@ -208,14 +214,15 @@ export const StickyCollectionHeader = React.memo(({
                             onPress={onTogglePlay}
                             disabled={toggleDisabled}
                             accessibilityLabel={toggleLabel}
-                            className="w-10 h-10 items-center justify-center rounded-full bg-amber-300"
+                            className="w-10 h-10 items-center justify-center rounded-full"
+                            pressableStyle={{ backgroundColor: accentColor }}
                         >
                             {isToggleLoading ? (
-                                <ActivityIndicator size="small" color="#0a0a0a" />
+                                <ActivityIndicator size="small" color={onAccentColor} />
                             ) : isTogglePlaying ? (
-                                <Icon as={Pause} size={18} className="text-black fill-black" />
+                                <Icon as={Pause} size={18} color={onAccentColor} fill={onAccentColor} />
                             ) : (
-                                <Icon as={Play} size={18} className="text-black fill-black" />
+                                <Icon as={Play} size={18} color={onAccentColor} fill={onAccentColor} className="ml-0.5" />
                             )}
                         </AnimatedPressable>
                     </Animated.View>

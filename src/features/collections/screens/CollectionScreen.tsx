@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { BackHandler, View, Platform } from 'react-native';
+import { BackHandler, View, Platform, ScrollView } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
@@ -23,6 +23,8 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { AlertCircle, RefreshCw, Music2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
+import { controlTintFor } from '@/features/playback/utils/playerGradient';
+import tinycolor from 'tinycolor2';
 import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import SongListCard from '../components/SongListCard';
 import { useAuth } from '@/features/auth';
@@ -156,6 +158,17 @@ export const CollectionScreen = () => {
     // unlike the raw `base`); fallback matches the service default.
     const tintHex = artworkColors?.primary ?? FALLBACK_ARTWORK_COLORS.primary;
 
+    // Artwork-accented buttons: vivid control tint, with Sonic amber when
+    // the cover has no usable hue (controlTintFor returns '#FFFFFF').
+    const { accentColor, onAccentColor } = useMemo(() => {
+        const rawTint = controlTintFor(artworkColors);
+        const accent = rawTint === '#FFFFFF' ? '#fcd34d' : rawTint;
+        return {
+            accentColor: accent,
+            onAccentColor: tinycolor.mostReadable(accent, ['#0a0a0a', '#FFFFFF']).toHexString(),
+        };
+    }, [artworkColors]);
+
     // ── Scroll tracking ──────────────────────────────────────────────────────
     const scrollHandler = useAnimatedScrollHandler({
         onScroll: (event) => {
@@ -270,13 +283,15 @@ export const CollectionScreen = () => {
                     isThisLoaded={isThisLoaded}
                     playbackStatus={playbackStatus}
                     isFavorite={isFavorite}
+                    accentColor={accentColor}
+                    onAccentColor={onAccentColor}
                     onMorePress={handleMorePress}
                     onSharePress={handleSharePress}
                     canShare={canShare}
                 />
             </View>
         ),
-        [collection, handlePlay, handleTogglePlay, isThisLoaded, playbackStatus, isFavorite, handleMorePress, handleSharePress, canShare]
+        [collection, handlePlay, handleTogglePlay, isThisLoaded, playbackStatus, isFavorite, accentColor, onAccentColor, handleMorePress, handleSharePress, canShare]
     );
 
     // ── Empty state ──────────────────────────────────────────────────────────
@@ -323,14 +338,14 @@ export const CollectionScreen = () => {
                     tracksLength={0}
                     onBack={goBack}
                 />
-                <Animated.ScrollView
-                    onScroll={scrollHandler}
-                    scrollEventThrottle={16}
+                {/* Plain ScrollView: loading scrolls must not move scrollY
+                    before the real FlatList (and its sticky header) mounts. */}
+                <ScrollView
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={contentStyle}
                 >
                     <CollectionSkeleton />
-                </Animated.ScrollView>
+                </ScrollView>
             </View>
         );
     }
@@ -397,6 +412,8 @@ export const CollectionScreen = () => {
                 onTogglePlay={handleTogglePlay}
                 isThisLoaded={isThisLoaded}
                 playbackStatus={playbackStatus}
+                accentColor={accentColor}
+                onAccentColor={onAccentColor}
             />
 
             <Animated.FlatList

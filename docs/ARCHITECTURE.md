@@ -1061,6 +1061,14 @@
   pre-existing drift in app/components/library/search/playback et al.):
   collections 13/2,226. Working tree: **384 files, 56,759 lines**.
   Re-baseline on commit.
+- Polish (feat/collection-redesign, on `31ea20e`): hero artwork
+  `min(0.62·width, 280)` (header + skeleton), non-blanking arrival settle
+  (cover 0.45→1; reduced-motion settled), artwork-accented buttons via
+  `controlTintFor` + `tinycolor.mostReadable` (amber fallback; hero pill,
+  sticky circle, active shuffle), plain-`ScrollView` loading state, sticky
+  Play optical `ml-0.5` (header 249→324, sticky 258→265, screen 445→462).
+  `tsc --noEmit` clean; suites 897 green; lint clean on collections.
+  Working tree: **384 files, 56,858 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1404,7 +1412,7 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,055 |
-| `src/features/collections` | 13 | 2,226 |
+| `src/features/collections` | 13 | 2,325 |
 | `src/features/drawer` | 5 | 321 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
@@ -1420,7 +1428,7 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 536 |
 | `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **384** | **56,759** |
+| **Total** | **384** | **56,858** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),
