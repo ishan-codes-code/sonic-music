@@ -48,7 +48,7 @@ interface StickyCollectionHeaderProps {
     onTogglePlay?: () => void;
     /** Installed-queue control state (screen-derived; pending/loading = busy). */
     controlState?: CollectionControlState;
-    /** Artwork-derived button accent (screen-computed, amber fallback). */
+    /** Artwork-derived button accent (screen-computed; neutral while extracting). */
     accentColor?: string;
     /** Contrast-safe foreground to render on `accentColor`. */
     onAccentColor?: string;

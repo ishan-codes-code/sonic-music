@@ -1079,6 +1079,13 @@
   `currentTrack !== null` on meta match). Header 324→354, sticky 265→296,
   screen 462→478, `useCollection` 164→170. Suites 902 green, lint clean on
   collections. Working tree: **386 files, 57,103 lines**. Re-baseline on commit.
+- Regression fix (feat/collection-redesign, on `c14c931`):
+  `deriveCollectionControlState` pending branch now returns `idle` when
+  status is `error`/`idle` (startup-failure/dead-service leaves meta set,
+  no track installed) so Play retries instead of a stuck disabled Loading;
+  stale `playing`/`loading` stay `pending` (util 51→61, test 109→137,
+  6 tests). Suites 903 green. Working tree: **386 files, 57,141 lines**.
+  Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1423,7 +1430,7 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,055 |
-| `src/features/collections` | 15 | 2,570 |
+| `src/features/collections` | 15 | 2,608 |
 | `src/features/drawer` | 5 | 321 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
@@ -1439,7 +1446,7 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 536 |
 | `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **386** | **57,103** |
+| **Total** | **386** | **57,141** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

@@ -67,6 +67,34 @@ describe('deriveCollectionControlState', () => {
     );
   });
 
+  test('not installed after startup failure: error/idle fall back to idle, stale playing + loading stay pending', () => {
+    const pending: CollectionControlInput = {
+      ...base,
+      listMetaId: 'B',
+      isInstalled: false,
+    };
+    // (1) setError leaves meta set with status 'error' → Play retries.
+    assert.equal(
+      deriveCollectionControlState({ ...pending, status: 'error' }),
+      'idle',
+    );
+    // (2) Dead-service path: meta kept, status 'idle' → Play retries.
+    assert.equal(
+      deriveCollectionControlState({ ...pending, status: 'idle' }),
+      'idle',
+    );
+    // (3) Stale 'playing' from the previous queue → still pending.
+    assert.equal(
+      deriveCollectionControlState({ ...pending, status: 'playing' }),
+      'pending',
+    );
+    // (4) Genuine buffering before install → pending.
+    assert.equal(
+      deriveCollectionControlState({ ...pending, status: 'loading' }),
+      'pending',
+    );
+  });
+
   test('B installed: mirrors playback status', () => {
     const installed: CollectionControlInput = {
       ...base,

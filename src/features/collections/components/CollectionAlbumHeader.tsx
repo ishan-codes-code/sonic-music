@@ -37,7 +37,7 @@ interface CollectionHeaderProps {
     controlState?: CollectionControlState;
     /** Favorites heart tile (screen-computed via isFavoritesPlaylist). */
     isFavorite?: boolean;
-    /** Artwork-derived button accent (screen-computed, amber fallback). */
+    /** Artwork-derived button accent (screen-computed; neutral while extracting). */
     accentColor?: string;
     /** Contrast-safe foreground to render on `accentColor`. */
     onAccentColor?: string;

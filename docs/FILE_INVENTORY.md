@@ -873,6 +873,13 @@
 > `currentTrack !== null` on meta match). Header 324→354, sticky 265→296,
 > screen 462→478, `useCollection` 164→170. Suites 902 green, lint clean on
 > collections. Working tree: **386 files, 57,103 lines**. Re-baseline on commit.
+> Regression fix (feat/collection-redesign, on `c14c931`):
+> `deriveCollectionControlState` pending branch now returns `idle` when
+> status is `error`/`idle` (startup-failure/dead-service leaves meta set,
+> no track installed) so Play retries instead of a stuck disabled Loading;
+> stale `playing`/`loading` stay `pending` (util 51→61, test 109→137,
+> 6 tests). Suites 903 green. Working tree: **386 files, 57,141 lines**.
+> Re-baseline on commit.
 
 ## `src/api` — 3 files, 734 lines
 
@@ -1037,7 +1044,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 15 files, 2,570 lines
+## `src/features/collections` — 15 files, 2,608 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1053,8 +1060,8 @@
 | `src/features/collections/hooks/useCollectionActions.tsx` | 304 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites shares) + more-press drawer (Share + Edit for the owner on Favorites, no Delete); owns edit/delete/share modal state; remote albums share the direct collection link (`SHARE_LINK_BASE/collections/<id>?isRemote=true`, failures toast) |
 | `src/features/collections/utils/playlistShareAction.ts` | 43 | Pure detail-screen share decision (sheet/dialog/empty/unavailable, zero imports; system playlists share) |
 | `src/features/collections/utils/playlistShareAction.test.ts` | 86 | `node:test` (4): empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
-| `src/features/collections/utils/collectionControlState.ts` | 51 | Pure installed-queue control derivation (`idle`/`pending`/`loading`/`playing`/`paused`; zero runtime imports) |
-| `src/features/collections/utils/collectionControlState.test.ts` | 109 | `node:test` (5): nothing loaded, other-collection installed, A-loaded+B-pending window, installed status mirror, stopped→idle |
+| `src/features/collections/utils/collectionControlState.ts` | 61 | Pure installed-queue control derivation (`idle`/`pending`/`loading`/`playing`/`paused`; not-installed + `error`/`idle` → `idle` for Play-retry, stale `playing`/`loading` → `pending`; zero runtime imports) |
+| `src/features/collections/utils/collectionControlState.test.ts` | 137 | `node:test` (6): nothing loaded, other-collection installed, A-loaded+B-pending window, not-installed failure fallbacks (error/idle→idle, playing/loading→pending), installed status mirror, stopped→idle |
 | `src/features/collections/screens/CollectionScreen.tsx` | 478 | Collection detail screen (mix branch via `?mix=`; unified `goBack` + focus `BackHandler` (`from=artist` tab-switches to search without resetting its stack); playback in `useCollectionPlayback` (playlist + list commands), rename/delete/remove/share in `useCollectionActions` (+ modal state, incl. share dialog); queue-active via playlist/list meta; youtubeId active match; shared miniplayer list inset; top-anchored `primary` wash, skeleton loading (plain `ScrollView`, no `scrollY` bleed) + on-screen Back in loading/error states, Favorites detection, hero/sticky Play/Pause toggle, `controlTintFor` artwork accent for buttons: `controlTintFor` as-is, neutral while extracting, never amber; skeleton exposed as accessible progressbar; toggle bound via `deriveCollectionControlState`) |
 
 ## `src/features/drawer` — 5 files, 272 lines

@@ -15,7 +15,11 @@ import type { PlaybackStatus } from '@/features/playback/types';
 export type CollectionControlState =
   /** Not this collection's queue (or installed but stopped): Play starts it. */
   | 'idle'
-  /** Meta published, first track not installed yet: busy, toggle no-op. */
+  /**
+   * Meta published, first track not installed yet: busy, toggle no-op.
+   * (Startup failure — status `error`/`idle` with meta kept — falls back
+   * to `idle` instead, so Play can retry.)
+   */
   | 'pending'
   /** Installed, buffering: busy, toggle no-op. */
   | 'loading'
@@ -43,7 +47,13 @@ export function deriveCollectionControlState(
     !!collectionId &&
     (playlistMetaId === collectionId || listMetaId === collectionId);
   if (!metaMatches) return 'idle';
-  if (!isInstalled) return 'pending';
+  if (!isInstalled) {
+    // Startup failure (setError) and the dead-service path (idle) leave
+    // meta published with no track installed: fall back to Play so the
+    // user can retry. 'playing'/'paused' here are stale events from the
+    // previous queue, so the A → B race stays closed as 'pending'.
+    return status === 'error' || status === 'idle' ? 'idle' : 'pending';
+  }
   if (status === 'playing') return 'playing';
   if (status === 'paused') return 'paused';
   if (status === 'loading') return 'loading';
