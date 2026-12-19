@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Dimensions, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Collection } from '../types';
@@ -9,7 +9,7 @@ import { PlaylistArtwork } from '@/features/library';
 import { usePlaybackStore } from '@/features/playback/store/usePlaybackStore';
 import { usePlayer } from '@/features/playback';
 import { cn } from '@/lib/utils';
-import type { PlaybackStatus } from '@/features/playback/types';
+import type { CollectionControlState } from '../utils/collectionControlState';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
@@ -18,7 +18,12 @@ import Animated, {
     Easing,
     cancelAnimation,
     useReducedMotion,
+    interpolateColor,
 } from 'react-native-reanimated';
+
+// Neutral pill background while artwork colors extract (must match the
+// screen's pre-extraction accent). Never amber.
+const NEUTRAL_ACCENT = '#2a2a2a';
 
 const { width } = Dimensions.get('window');
 const HEADER_IMAGE_SIZE = Math.min(Math.round(width * 0.62), 280);
@@ -28,8 +33,8 @@ interface CollectionHeaderProps {
     onPlay?: () => void;
     /** Play/Pause/Resume toggle owned by the screen (also drives the sticky header). */
     onTogglePlay?: () => void;
-    isThisLoaded?: boolean;
-    playbackStatus?: PlaybackStatus;
+    /** Installed-queue control state (screen-derived; pending/loading = busy). */
+    controlState?: CollectionControlState;
     /** Favorites heart tile (screen-computed via isFavoritesPlaylist). */
     isFavorite?: boolean;
     /** Artwork-derived button accent (screen-computed, amber fallback). */
@@ -43,7 +48,7 @@ interface CollectionHeaderProps {
     canShare: boolean;
 }
 
-export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onTogglePlay, isThisLoaded = false, playbackStatus, isFavorite = false, accentColor = '#fcd34d', onAccentColor = '#0a0a0a', onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
+export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onTogglePlay, controlState = 'idle', isFavorite = false, accentColor = '#2a2a2a', onAccentColor = '#FFFFFF', onMorePress, onSharePress, canShare }: CollectionHeaderProps) => {
     const releaseYear = collection.releaseDate
         ? new Date(collection.releaseDate).getFullYear()
         : null;
@@ -114,6 +119,28 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
         transform: [{ translateY: controlsTranslateY.value }],
     }));
 
+    // ── Accent transition (neutral while extracting → artwork accent) ─────
+    // A first-seen accent (synchronous cache hit) renders settled with no
+    // animation; a later resolution animates ~200ms. Reduced motion snaps.
+    const accentProgress = useSharedValue(1);
+    const seenAccentRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (seenAccentRef.current === accentColor) return;
+        const firstSeen = seenAccentRef.current === null;
+        seenAccentRef.current = accentColor;
+        if (firstSeen || reduceMotion) {
+            accentProgress.value = 1;
+            return;
+        }
+        accentProgress.value = 0;
+        accentProgress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+        return () => cancelAnimation(accentProgress);
+    }, [accentColor, reduceMotion, accentProgress]);
+
+    const accentBackgroundStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(accentProgress.value, [0, 1], [NEUTRAL_ACCENT, accentColor]),
+    }));
+
     const description = collection.description?.trim() ? collection.description.trim() : null;
     const eyebrow = collection.isMix
         ? 'MIX'
@@ -139,14 +166,14 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
     }
 
     const isEmpty = collection.tracks.length === 0;
-    const isBusy = isThisLoaded && playbackStatus === 'loading';
-    const isPlayingNow = isThisLoaded && playbackStatus === 'playing';
+    const isBusy = controlState === 'pending' || controlState === 'loading';
+    const isPlayingNow = controlState === 'playing';
     const pillDisabled = isEmpty || isBusy;
     const pillLabel = isBusy
         ? 'Loading'
         : isPlayingNow
             ? 'Pause'
-            : isThisLoaded && playbackStatus === 'paused'
+            : controlState === 'paused'
                 ? 'Resume'
                 : 'Play';
     const PillIcon = isPlayingNow ? Pause : Play;
@@ -240,10 +267,13 @@ export const CollectionAlbumHeader = React.memo(({ collection, onPlay, onToggleP
             {/* ── Controls (playlists + albums) ─────────────────────────── */}
             {(collection.type === 'playlist' || collection.type === 'album') && (
                 <Animated.View className="mt-5 flex-row items-center gap-3 w-full" style={controlsAnimatedStyle}>
-                    {/* Primary Play / Pause pill (artwork-accented CTA) */}
+                    {/* Primary Play / Pause pill (artwork-accented CTA;
+                        background animates neutral → accent on the outer
+                        animated view so resolution never needs a remount) */}
                     <AnimatedPressable
                         className="rounded-full h-11 flex-row items-center justify-center gap-2 px-6"
-                        pressableStyle={{ height: 44, backgroundColor: accentColor }}
+                        pressableStyle={{ height: 44 }}
+                        style={[accentBackgroundStyle, { borderRadius: 999, overflow: 'hidden' }]}
                         feedback="timing"
                         pressedOpacity={0.75}
                         scaleTo={0.96}

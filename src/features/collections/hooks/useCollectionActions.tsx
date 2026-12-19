@@ -129,7 +129,9 @@ export function useCollectionActions(deps: {
                 title: 'Sonic',
                 message: `Check out ${collection.title} album on Sonic 🎵\n${url}`,
                 url,
-            }).catch(() => { });
+            }).catch(() => {
+                toast.error('Something went wrong. Try again later.');
+            });
             return;
         }
         if (!shareAction) return;

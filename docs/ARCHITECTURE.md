@@ -1069,6 +1069,16 @@
   Play optical `ml-0.5` (header 249→324, sticky 258→265, screen 445→462).
   `tsc --noEmit` clean; suites 897 green; lint clean on collections.
   Working tree: **384 files, 56,858 lines**. Re-baseline on commit.
+- Fixes (feat/collection-redesign, on `ac447a4`): artwork accent no longer
+  falls back to amber — `controlTintFor` as-is, neutral `#2a2a2a` while
+  extracting, headers animate neutral→accent ~200ms (cache hits settled),
+  palette warmed in `useCollection` on data arrival; remote-album share
+  failures toast; loading skeleton wrapped as an accessible progressbar;
+  hero/sticky controls bound to the INSTALLED queue via pure
+  `deriveCollectionControlState` (+test; pending = busy/no-op, installed =
+  `currentTrack !== null` on meta match). Header 324→354, sticky 265→296,
+  screen 462→478, `useCollection` 164→170. Suites 902 green, lint clean on
+  collections. Working tree: **386 files, 57,103 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1222,7 +1232,7 @@ src/features/
 │   └── utils/historyToken.ts  utils/historyTokenPolicy.ts  utils/historyTokenPolicy.test.ts
 │       utils/pendingAdminToken.ts  utils/pendingAdminToken.test.ts  utils/refreshError.ts
 │       utils/tokenManager.ts  utils/tokenStorage.ts  utils/validation.ts  utils/validation.test.ts
-├── collections/                  # unified album/playlist detail (13 files)
+├── collections/                  # unified album/playlist detail (15 files)
 │   ├── index.ts  types.ts
 │   ├── api/collections.api.ts         # fetchRemoteAlbum (iTunes lookup)
 │   ├── components/CollectionAlbumHeader.tsx  components/CollectionSkeleton.tsx
@@ -1231,6 +1241,7 @@ src/features/
 │   ├── hooks/useCollectionPlayback.ts   # Play all + song-press handling
 │   ├── hooks/useCollectionActions.tsx   # rename/delete/remove/share
 │   ├── utils/playlistShareAction.ts (+ .test.ts)  # detail share decision
+│   ├── utils/collectionControlState.ts (+ .test.ts)  # installed-queue control derivation
 │   └── screens/CollectionScreen.tsx
 ├── drawer/                       # global bottom sheet (5 files)
 │   ├── index.tsx                      # BottomSheetProvider + re-exports
@@ -1412,7 +1423,7 @@ layout constants (import-free leaf).
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,055 |
-| `src/features/collections` | 13 | 2,325 |
+| `src/features/collections` | 15 | 2,570 |
 | `src/features/drawer` | 5 | 321 |
 | `src/features/history` | 5 | 505 |
 | `src/features/home` | 17 | 1,913 |
@@ -1428,7 +1439,7 @@ layout constants (import-free leaf).
 | `src/features/song` | 4 | 536 |
 | `src/lib` | 7 | 498 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **384** | **56,858** |
+| **Total** | **386** | **57,103** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

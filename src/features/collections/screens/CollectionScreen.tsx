@@ -29,6 +29,7 @@ import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants'
 import SongListCard from '../components/SongListCard';
 import { useAuth } from '@/features/auth';
 import { isFavoritesPlaylist } from '@/features/library/utils/favoritesFirst';
+import { deriveCollectionControlState } from '../utils/collectionControlState';
 import { AddPlaylistModal } from '@/features/library/components/AddPlaylistModal';
 import { DeletePlaylistDialog } from '@/features/library/components/DeletePlaylistDialog';
 import { SharePlaylistDialog } from '@/features/library/components/SharePlaylistDialog';
@@ -91,13 +92,22 @@ export const CollectionScreen = () => {
     );
 
     const currentSong = usePlaybackStore((s) => s.currentSong);
+    const currentTrack = usePlaybackStore((s) => s.currentTrack);
     const playlistMeta = usePlaybackStore((s) => s.playlistMeta);
     const listMeta = usePlaybackStore((s) => s.listMeta);
     const playbackStatus = usePlaybackStore((s) => s.status);
     const isThisQueueActive = playlistMeta?.playlistId === collection?.id
         || listMeta?.listId === collection?.id;
-    const isThisLoaded = isThisQueueActive
-        && (playbackStatus === 'playing' || playbackStatus === 'loading' || playbackStatus === 'paused');
+    // Installed-queue binding: startup publishes meta before the first
+    // track installs (optimistic song, `currentTrack === null`), so the
+    // control state requires an installed track on top of the meta match.
+    const controlState = deriveCollectionControlState({
+        collectionId: collection?.id,
+        playlistMetaId: playlistMeta?.playlistId ?? null,
+        listMetaId: listMeta?.listId ?? null,
+        isInstalled: isThisQueueActive && currentTrack !== null,
+        status: playbackStatus,
+    });
 
     const router = useRouter();
     const navigation = useNavigation();
@@ -158,11 +168,13 @@ export const CollectionScreen = () => {
     // unlike the raw `base`); fallback matches the service default.
     const tintHex = artworkColors?.primary ?? FALLBACK_ARTWORK_COLORS.primary;
 
-    // Artwork-accented buttons: vivid control tint, with Sonic amber when
-    // the cover has no usable hue (controlTintFor returns '#FFFFFF').
+    // Artwork-accented buttons: `controlTintFor` result as-is (the same
+    // derivation PlayerScreen uses). While extraction is still running the
+    // accent is a neutral dark grey (must match NEUTRAL_ACCENT in the
+    // headers) — never amber — and the headers animate neutral → accent
+    // when the palette resolves.
     const { accentColor, onAccentColor } = useMemo(() => {
-        const rawTint = controlTintFor(artworkColors);
-        const accent = rawTint === '#FFFFFF' ? '#fcd34d' : rawTint;
+        const accent = artworkColors ? controlTintFor(artworkColors) : '#2a2a2a';
         return {
             accentColor: accent,
             onAccentColor: tinycolor.mostReadable(accent, ['#0a0a0a', '#FFFFFF']).toHexString(),
@@ -194,19 +206,19 @@ export const CollectionScreen = () => {
             skipToListIndex,
         });
 
-    // One toggle for the hero pill + sticky header: play when this
-    // collection is not loaded, pause/resume once it is the active queue.
+    // One toggle for the hero pill + sticky header, bound to the INSTALLED
+    // queue for this collection: play when idle, pause/resume once
+    // installed, and a no-op while pending/loading (never pause/resume
+    // another queue, never queue a second start mid-startup).
     const handleTogglePlay = useCallback(() => {
-        if (!isThisLoaded) {
-            handlePlay();
-            return;
-        }
-        if (playbackStatus === 'playing') {
+        if (controlState === 'playing') {
             pause();
-        } else if (playbackStatus === 'paused') {
+        } else if (controlState === 'paused') {
             void resume();
+        } else if (controlState === 'idle') {
+            handlePlay();
         }
-    }, [handlePlay, isThisLoaded, playbackStatus, pause, resume]);
+    }, [controlState, handlePlay, pause, resume]);
 
     const {
         playlistToDelete,
@@ -280,8 +292,7 @@ export const CollectionScreen = () => {
                     collection={collection!}
                     onPlay={handlePlay}
                     onTogglePlay={handleTogglePlay}
-                    isThisLoaded={isThisLoaded}
-                    playbackStatus={playbackStatus}
+                    controlState={controlState}
                     isFavorite={isFavorite}
                     accentColor={accentColor}
                     onAccentColor={onAccentColor}
@@ -291,7 +302,7 @@ export const CollectionScreen = () => {
                 />
             </View>
         ),
-        [collection, handlePlay, handleTogglePlay, isThisLoaded, playbackStatus, isFavorite, accentColor, onAccentColor, handleMorePress, handleSharePress, canShare]
+        [collection, handlePlay, handleTogglePlay, controlState, isFavorite, accentColor, onAccentColor, handleMorePress, handleSharePress, canShare]
     );
 
     // ── Empty state ──────────────────────────────────────────────────────────
@@ -344,7 +355,13 @@ export const CollectionScreen = () => {
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={contentStyle}
                 >
-                    <CollectionSkeleton />
+                    <View
+                        accessible
+                        accessibilityRole="progressbar"
+                        accessibilityLabel="Loading collection"
+                    >
+                        <CollectionSkeleton />
+                    </View>
                 </ScrollView>
             </View>
         );
@@ -410,8 +427,7 @@ export const CollectionScreen = () => {
                 tracksLength={collection.tracks.length}
                 onBack={goBack}
                 onTogglePlay={handleTogglePlay}
-                isThisLoaded={isThisLoaded}
-                playbackStatus={playbackStatus}
+                controlState={controlState}
                 accentColor={accentColor}
                 onAccentColor={onAccentColor}
             />

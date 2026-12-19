@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import Animated, {
     SharedValue,
@@ -8,13 +8,18 @@ import Animated, {
     Extrapolation,
     useSharedValue,
     withSpring,
+    withTiming,
+    Easing,
+    cancelAnimation,
+    useReducedMotion,
+    interpolateColor,
     runOnJS,
 } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { ChevronLeft, Play, Pause } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
-import type { PlaybackStatus } from '@/features/playback/types';
+import type { CollectionControlState } from '../utils/collectionControlState';
 
 // ─── PERFORMANCE NOTE ─────────────────────────────────────────────────────────
 // We intentionally use a STATIC BlurView at full intensity wrapped in an
@@ -27,6 +32,10 @@ import type { PlaybackStatus } from '@/features/playback/types';
 
 const BLUR_INTENSITY = Platform.OS === 'ios' ? 60 : 40;
 
+// Neutral circle background while artwork colors extract (must match the
+// screen's pre-extraction accent). Never amber.
+const NEUTRAL_ACCENT = '#2a2a2a';
+
 interface StickyCollectionHeaderProps {
     scrollY: SharedValue<number>;
     title: string;
@@ -37,8 +46,8 @@ interface StickyCollectionHeaderProps {
     onBack: () => void;
     /** Scrolled-state Play/Pause toggle; omit (loading/error) to hide it. */
     onTogglePlay?: () => void;
-    isThisLoaded?: boolean;
-    playbackStatus?: PlaybackStatus;
+    /** Installed-queue control state (screen-derived; pending/loading = busy). */
+    controlState?: CollectionControlState;
     /** Artwork-derived button accent (screen-computed, amber fallback). */
     accentColor?: string;
     /** Contrast-safe foreground to render on `accentColor`. */
@@ -53,10 +62,9 @@ export const StickyCollectionHeader = React.memo(({
     tracksLength,
     onBack,
     onTogglePlay,
-    isThisLoaded = false,
-    playbackStatus,
-    accentColor = '#fcd34d',
-    onAccentColor = '#0a0a0a',
+    controlState = 'idle',
+    accentColor = '#2a2a2a',
+    onAccentColor = '#FFFFFF',
 }: StickyCollectionHeaderProps) => {
 
     // ── Blur container — opacity only, blur kernel is static ─────────────────
@@ -125,14 +133,37 @@ export const StickyCollectionHeader = React.memo(({
         ),
     }));
 
-    const isToggleLoading = isThisLoaded && playbackStatus === 'loading';
-    const isTogglePlaying = isThisLoaded && playbackStatus === 'playing';
+    // ── Accent transition (neutral while extracting → artwork accent) ─────
+    // First-seen accent (cache hit) renders settled; a later resolution
+    // animates ~200ms. Reduced motion snaps.
+    const reduceMotion = useReducedMotion();
+    const accentProgress = useSharedValue(1);
+    const seenAccentRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (seenAccentRef.current === accentColor) return;
+        const firstSeen = seenAccentRef.current === null;
+        seenAccentRef.current = accentColor;
+        if (firstSeen || reduceMotion) {
+            accentProgress.value = 1;
+            return;
+        }
+        accentProgress.value = 0;
+        accentProgress.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+        return () => cancelAnimation(accentProgress);
+    }, [accentColor, reduceMotion, accentProgress]);
+
+    const accentBackgroundStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(accentProgress.value, [0, 1], [NEUTRAL_ACCENT, accentColor]),
+    }));
+
+    const isToggleLoading = controlState === 'pending' || controlState === 'loading';
+    const isTogglePlaying = controlState === 'playing';
     const toggleDisabled = tracksLength === 0 || isToggleLoading;
     const toggleLabel = isToggleLoading
         ? 'Loading'
         : isTogglePlaying
             ? 'Pause'
-            : isThisLoaded && playbackStatus === 'paused'
+            : controlState === 'paused'
                 ? 'Resume'
                 : 'Play';
 
@@ -215,7 +246,7 @@ export const StickyCollectionHeader = React.memo(({
                             disabled={toggleDisabled}
                             accessibilityLabel={toggleLabel}
                             className="w-10 h-10 items-center justify-center rounded-full"
-                            pressableStyle={{ backgroundColor: accentColor }}
+                            style={[accentBackgroundStyle, { borderRadius: 999, overflow: 'hidden' }]}
                         >
                             {isToggleLoading ? (
                                 <ActivityIndicator size="small" color={onAccentColor} />
