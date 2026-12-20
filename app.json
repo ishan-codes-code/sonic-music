@@ -2,14 +2,14 @@
   "expo": {
     "name": "Sonic Music",
     "slug": "sonic",
-    "version": "3.1.0",
+    "version": "4.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/sonicIcons/ios/AppIcon~ios-marketing.png",
     "scheme": "sonic",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/sonicIcons/ios/AppIcon~ios-marketing.png",
-      "buildNumber": "5"
+      "buildNumber": "6"
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
@@ -18,7 +18,7 @@
         "foregroundImage": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
         "monochromeImage": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png"
       },
-      "versionCode": 5,
+      "versionCode": 6,
       "package": "com.itsishandev.sonic",
       "intentFilters": [
         {
