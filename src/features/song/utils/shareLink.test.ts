@@ -1,7 +1,8 @@
 // --------------------------------------------------------------------------
 // Tests for the song share-link helpers: per-source id validation, URL
-// building/encoding, and identity picking (youtubeId wins, else the iTunes
-// id, else no identity so the caller hides Share).
+// building/encoding (incl. the preview-only `&it=` extra on ytm links), and
+// identity picking (youtubeId wins — carrying a valid iTunes id as
+// `itunesId` when both are known — else the iTunes id, else no identity).
 //
 // Run (no test runner in this repo; uses the installed tsc + node's runner):
 //   npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build
@@ -78,6 +79,34 @@ describe('buildShareUrl', () => {
       `${SHARE_LINK_BASE}/song/a%20b?source=ytm`,
     );
   });
+
+  test('appends a valid iTunes id as preview-only &it= on ytm links', () => {
+    assert.equal(
+      buildShareUrl('ytm', 'dQw4w9WgXcQ', '1440833098'),
+      `${SHARE_LINK_BASE}/song/dQw4w9WgXcQ?source=ytm&it=1440833098`,
+    );
+    assert.equal(
+      buildShareUrl('ytm', 'dQw4w9WgXcQ', '  1440833098  '),
+      `${SHARE_LINK_BASE}/song/dQw4w9WgXcQ?source=ytm&it=1440833098`,
+    );
+  });
+
+  test('omits &it= when the iTunes id is missing or invalid', () => {
+    for (const itunesId of [undefined, null, '', '   ', 'abc', '123abc', 'dQw4w9WgXcQ']) {
+      assert.equal(
+        buildShareUrl('ytm', 'dQw4w9WgXcQ', itunesId),
+        `${SHARE_LINK_BASE}/song/dQw4w9WgXcQ?source=ytm`,
+        String(itunesId),
+      );
+    }
+  });
+
+  test('never appends &it= to itunes links (the id already is the iTunes id)', () => {
+    assert.equal(
+      buildShareUrl('itunes', '1440833098', '1440833098'),
+      `${SHARE_LINK_BASE}/song/1440833098?source=itunes`,
+    );
+  });
 });
 
 describe('pickShareIdentity', () => {
@@ -87,8 +116,24 @@ describe('pickShareIdentity', () => {
         youtubeId: 'dQw4w9WgXcQ',
         externalId: '1440833098',
       }),
-      { source: 'ytm', id: 'dQw4w9WgXcQ' },
+      { source: 'ytm', id: 'dQw4w9WgXcQ', itunesId: '1440833098' },
     );
+  });
+
+  test('carries no itunesId when only a youtubeId is usable', () => {
+    assert.deepEqual(pickShareIdentity({ youtubeId: 'dQw4w9WgXcQ' }), {
+      source: 'ytm',
+      id: 'dQw4w9WgXcQ',
+    });
+    // Invalid iTunes id alongside a valid youtubeId: &it= is omitted, the
+    // ytm link itself stays valid.
+    for (const externalId of ['', '123abc', '550e8400-e29b-41d4-a716-446655440000']) {
+      assert.deepEqual(
+        pickShareIdentity({ youtubeId: 'dQw4w9WgXcQ', externalId }),
+        { source: 'ytm', id: 'dQw4w9WgXcQ' },
+        externalId,
+      );
+    }
   });
 
   test('falls back to the iTunes id when youtubeId is missing or invalid', () => {
@@ -133,6 +178,13 @@ describe('pickShareIdentity', () => {
     assert.deepEqual(
       pickShareIdentity({ youtubeId: '  dQw4w9WgXcQ  ' }),
       { source: 'ytm', id: 'dQw4w9WgXcQ' },
+    );
+    assert.deepEqual(
+      pickShareIdentity({
+        youtubeId: '  dQw4w9WgXcQ  ',
+        externalId: '  1440833098  ',
+      }),
+      { source: 'ytm', id: 'dQw4w9WgXcQ', itunesId: '1440833098' },
     );
   });
 });

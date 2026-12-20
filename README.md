@@ -135,7 +135,9 @@ Start with [AGENTS.md](AGENTS.md) (agent guide, hard rules, gotchas), then
   `sonic://notification.click` and bounce to the player).
 - HTTPS universal links use the fixed host `https://music-sonic.vercel.app`
   (the Android intent-filter host in `app.json`): `/song/<externalId>`
-  with `?source=itunes|ytm`, `/p/<shareId>` for shared playlists (with an
+  with `?source=itunes|ytm` (a ytm link also carries `&it=<itunesId>` when
+  both ids are known — preview-only metadata the app ignores; the YouTube
+  id stays the identity), `/p/<shareId>` for shared playlists (with an
   added `?issuer=<issuing server URL>`), and
   `/collections/<id>?isRemote=true` for remote albums. Cold-start and
   logged-out links survive the login detour and land on the linked content

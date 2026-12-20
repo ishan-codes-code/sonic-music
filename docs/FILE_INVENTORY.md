@@ -889,6 +889,14 @@
 > `HorizontalSongCard`/`useCollectionActions`; app display name →
 > `Sonic Music`; build-time server seed removed (no `BAKED_SERVER_URL`, no
 > `EXPO_PUBLIC_*` reads). Working tree: **388 files, 57,244 lines**.
+> Share-itunes-id (uncommitted, 2026-12-20, on `2d0bee9`): behavior-only,
+> no files added/moved — ytm song share links carry a valid iTunes id as
+> preview-only `&it=` when the row already holds both ids (app ignores
+> `it`; malformed values dropped at capture); `shareLink` 75→107 (+test
+> 138→190, 15), `shareSong` 35→38, `deepLinkTarget` 108→128 (+test
+> 149→193, 16); PlayerScreen + collection `SongListCard` already pass
+> both fields, other song rows pass both source-aware (single identity
+> today). Suites 916 green. Working tree: **388 files, 57,414 lines**.
 
 ## `src/api` — 3 files, 732 lines
 
@@ -932,7 +940,7 @@
 | `src/app/(tabs)/song/[id].tsx` | 13 | Route wrapper rendering `SongDeepLinkRouteScreen`, keyed on `source|id` so a different link remounts the resolver |
 | `src/app/(tabs)/p/[id].tsx` | 10 | Route wrapper rendering `SharedPlaylistScreen` keyed by share id (remount per link) |
 
-## `src/components` — 24 files, 2,584 lines
+## `src/components` — 24 files, 2,590 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -942,7 +950,7 @@
 | `src/components/MarqueeText.tsx` | 254 | Overflow-only UI-thread text marquee (phase hold/scroll loop, rest-state left-edge-opaque mask, play-gated, reduce-motion static, explicit-width measurer) |
 | `src/components/marqueeDecision.ts` | 28 | Pure marquee overflow decision (container/text widths + reduce motion, 1px tolerance) + `getMarqueeMaskColors` rest/scrolling stops |
 | `src/components/marqueeDecision.test.ts` | 59 | `node:test` (7): fit/overflow, 1px tolerance, unlaid container, reduce motion, mask colors rest vs scrolling |
-| `src/components/RemoteSongListCard.tsx` | 354 | Swipeable song row with gesture-handler + haptics † |
+| `src/components/RemoteSongListCard.tsx` | 360 | Swipeable song row with gesture-handler + haptics † (song share passes both ids source-aware; Cleaned rows hold one identity today) |
 | `src/components/SectionTabs.tsx` | 93 | Generic segmented tab switcher (generic keys, optional counts, spacing override) shared by Manage Songs + Users; no conditionally-set CSS variables (conditional shadow-* crashes css-interop dev warnings) |
 | `src/components/useKeyboardAwareScroll.ts` | 137 | Android-only keyboard hook: live keyboard-height bottom padding + measured focus scroll sequenced after range growth (auth + server) + focus-time metrics re-sync |
 | `src/components/ui/alert-dialog.tsx` | 158 | Alert-dialog primitive over `@rn-primitives/alert-dialog` † |
@@ -961,7 +969,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 10 files, 698 lines
+## `src/lib` + `src/global.css` — 10 files, 762 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -972,8 +980,8 @@
 | `src/lib/shareLinkBase.ts` | 7 | `SHARE_LINK_BASE` (neutral home for song + playlist share links) |
 | `src/lib/shareLink.ts` | 62 | Link-only share payload + `shareLinkOnly()` (Android `message`, iOS `url`, item title; RN resolved lazily, deps injectable for tests) |
 | `src/lib/shareLink.test.ts` | 79 | `node:test` (6): payload shape per platform + dispatch with mocked Platform.OS/Share |
-| `src/lib/deepLinkTarget.ts` | 108 | Pending deep-link target: `/p/<id>` + `/song/<id>` + remote `/collections/<id>?isRemote=true` extractor (https/sonic/bare forms, query preserved) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
-| `src/lib/deepLinkTarget.test.ts` | 149 | `node:test` (13): extractor matrix (forms, strict playlist id, song query, remote-album capture/rejects, garbage) + slot round-trip |
+| `src/lib/deepLinkTarget.ts` | 128 | Pending deep-link target: `/p/<id>` + `/song/<id>` + remote `/collections/<id>?isRemote=true` extractor (https/sonic/bare forms, query preserved except a malformed preview-only song `it` param, which is dropped) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
+| `src/lib/deepLinkTarget.test.ts` | 193 | `node:test` (16): extractor matrix (forms, strict playlist id, song query incl. valid/malformed preview-only `it`, remote-album capture/rejects, garbage) + slot round-trip |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
 
 ## `src/features/Toast` — 3 files, 314 lines
@@ -1003,7 +1011,7 @@
 | `src/features/app-validations/services/versionService.test.ts` | 221 | `node:test`: fetch timeout + cached fallback + fail-open |
 | `src/features/app-validations/store/versionStore.ts` | 54 | Version/OTA status + update-progress state |
 
-## `src/features/artist` — 14 files, 1,876 lines
+## `src/features/artist` — 14 files, 1,882 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1015,7 +1023,7 @@
 | `src/features/artist/hooks/useArtist.ts` | 52 | `useArtistCatalog()` (`'resolve'`-by-name branch) + `useArtistEnrichment()` (retry-free, independent; 30min stale) |
 | `src/features/artist/components/ArtistHero.tsx` | 105 | Portrait hero (300px image + scrim + 32px name) or compact gradient-wash header with 72px badge |
 | `src/features/artist/components/ArtistStickyHeader.tsx` | 172 | Static-blur sticky header (opacity-only UI-thread fades, always-visible back button) |
-| `src/features/artist/components/ArtistSongRow.tsx` | 180 | Memoized gesture-free 64px song row (ripple press, long-press + ⋮ open `OptionsDrawer`) |
+| `src/features/artist/components/ArtistSongRow.tsx` | 186 | Memoized gesture-free 64px song row (ripple press, long-press + ⋮ open `OptionsDrawer`; share passes both ids, iTunes rows carry no youtubeId today) |
 | `src/features/artist/components/ArtistTopSongsSection.tsx` | 128 | 100vw paging song columns (4×64px, dots update on momentum end only) |
 | `src/features/artist/components/ArtistDiscographySection.tsx` | 106 | Horizontal 160px release rail (`year • kind` subtitles, exact-stride layout) |
 | `src/features/artist/components/ArtistRelatedSection.tsx` | 96 | Horizontal circular-portrait rail (Deezer related, hidden when empty) |
@@ -1085,17 +1093,17 @@
 | `src/features/drawer/hooks/useDrawer.ts` | 15 | `useBottomSheet()` open/close accessor |
 | `src/features/drawer/store/drawerStore.ts` | 54 | Drawer open state + content + snap points + monotonic `openId` generation (bumped per `open()`) |
 
-## `src/features/history` — 5 files, 505 lines
+## `src/features/history` — 5 files, 507 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/history/types.ts` | 25 | `ListeningEvent`/`HistorySong`/`HistoryArtist` |
 | `src/features/history/api/historyApi.ts` | 22 | `fetchHistory()` paged GET + `deleteHistoryEvent()` |
 | `src/features/history/hooks/useHistory.ts` | 32 | Infinite history query + delete mutation |
-| `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
+| `src/features/history/components/HistorySongCard.tsx` | 285 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line; event rows share youtubeId only — HistorySong has no iTunes id) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 143 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 17 files, 1,910 lines
+## `src/features/home` — 17 files, 1,915 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1111,7 +1119,7 @@
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 44 | Greeting header (time-of-day greeting + immersive music subtitle) † |
-| `src/features/home/components/HorizontalSongCard.tsx` | 183 | Horizontal song card + share links (album share on `SHARE_LINK_BASE`; queue handlers passed in; stride export) † |
+| `src/features/home/components/HorizontalSongCard.tsx` | 188 | Horizontal song card + share links (album share on `SHARE_LINK_BASE`; song share passes both ids source-aware, Cleaned rows hold one identity today; queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 54 | Feed/Recents tab switcher (top tabBar) + far-right HeaderMenu † |
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
@@ -1386,14 +1394,14 @@
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
 | `src/features/settings/screens/SettingsScreen.tsx` | 296 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab; cache picker gated on preference hydration, Clear cache waits for native idle+empty before requesting deletion |
 
-## `src/features/song` — 4 files, 532 lines
+## `src/features/song` — 4 files, 619 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | 284 | `/song/[id]` resolver: per-source ID validation, iTunes lookup vs YTM search-match paths, play + home-first `/player` push; attempt lifecycle (abort/generation) + focus re-entry resolves reopened/same links |
-| `src/features/song/utils/shareSong.ts` | 35 | `shareSong()` link-only native share with external-id link (`SHARE_LINK_BASE`, `source=`; via `shareLinkOnly()`) |
-| `src/features/song/utils/shareLink.ts` | 75 | Pure song share-link builders: per-source validation, URL builder, external-identity picker (`SHARE_LINK_BASE` now imported from `src/lib/`) |
-| `src/features/song/utils/shareLink.test.ts` | 138 | `node:test` (11): id validation, URL building/encoding, identity picking |
+| `src/features/song/utils/shareSong.ts` | 38 | `shareSong()` link-only native share with external-id link (`SHARE_LINK_BASE`, `source=`, preview-only `&it=` when both ids known; via `shareLinkOnly()`) |
+| `src/features/song/utils/shareLink.ts` | 107 | Pure song share-link builders: per-source validation, URL builder (preview-only `&it=` on ytm links), external-identity picker carrying `itunesId` when both ids are valid (`SHARE_LINK_BASE` now imported from `src/lib/`) |
+| `src/features/song/utils/shareLink.test.ts` | 190 | `node:test` (15): id validation, URL building/encoding incl. `&it=` shapes, identity picking incl. `itunesId` carry/omit |
 
 ---
 

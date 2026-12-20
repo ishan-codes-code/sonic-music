@@ -75,9 +75,29 @@ function cleanSegment(segment: string): string | null {
 }
 
 /**
+ * Drop a malformed preview-only `it` param from a song link's query (the
+ * app ignores `it` entirely; only a digits value is a well-formed iTunes
+ * id). Every other param passes through untouched, so `?source=ytm&it=abc`
+ * still resolves by the youtube id exactly like `?source=ytm`.
+ */
+function sanitizeSongQuery(query: string): string {
+  if (!query) return query;
+  const body = query.startsWith('?') ? query.slice(1) : query;
+  const kept = body.split('&').filter((part) => {
+    const eq = part.indexOf('=');
+    const key = eq === -1 ? part : part.slice(0, eq);
+    if (key !== 'it') return true;
+    const value = eq === -1 ? '' : part.slice(eq + 1);
+    return /^\d+$/.test(value);
+  });
+  return kept.length ? `?${kept.join('&')}` : '';
+}
+
+/**
  * Map an incoming system URL onto the in-app link target (`/p/<id>`,
  * `/song/<id>`, or a remote album `/collections/<id>?isRemote=true`, query
- * preserved), or null when the URL is none of those. Pure; never throws.
+ * preserved — except a malformed song `it` param, which is dropped), or
+ * null when the URL is none of those. Pure; never throws.
  */
 export function extractDeepLinkTarget(href: unknown): string | null {
   if (typeof href !== 'string') return null;
@@ -95,7 +115,7 @@ export function extractDeepLinkTarget(href: unknown): string | null {
   if (songMatch) {
     const id = cleanSegment(songMatch[1]);
     if (!id) return null;
-    return `/song/${encodeURIComponent(id)}${split.query}`;
+    return `/song/${encodeURIComponent(id)}${sanitizeSongQuery(split.query)}`;
   }
   const albumMatch = /^\/collections\/([^/]+)$/.exec(path);
   if (albumMatch) {
