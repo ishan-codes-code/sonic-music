@@ -1,4 +1,4 @@
-# Sonic Jam — Locked Architecture Reference
+# Sonic Music — Locked Architecture Reference
 
 > This is the project's architectural baseline. It records the repository structure AS IT EXISTS.
 > Agents must preserve this structure (see `AGENTS.md` preservation rules) and update this file
@@ -1107,8 +1107,8 @@
 | `components.json` | shadcn registry aliases (`@/components`, `@/lib/utils`, …) |
 | `eslint.config.js` | Expo flat ESLint config, ignores `dist/*` |
 | `AGENTS.md` | Primary agent entry point |
-| `PR_DESCRIPTION.md` | STALE. Describes a dead architecture. Do not use. |
-| `README.md` | Unmodified Expo template. Not authoritative. |
+| `PR_DESCRIPTION.md` | Deleted (docs refresh, 2026-12-20). Described a dead architecture; see git history. |
+| `README.md` | Project overview, features, backend connection, run/build commands. |
 
 Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuild via `expo run:*` / EAS),
 `scripts/` (referenced by broken npm hooks), `patches/` (referenced by `postinstall`), any test directory.

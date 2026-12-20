@@ -1,6 +1,6 @@
 # ADR 0002: Server switching and session handling
 
-- Status: proposed
+- Status: accepted (2026-12-20)
 - Date: 2026-11-21
 
 ## Context and problem
@@ -62,3 +62,8 @@ route `/settings/server`), following the decision's 5 steps with two refinements
 - The UI warns (sign-out + playback stop) on-screen and requires explicit confirmation
   after successful validation; validation failure, cancel, and same-URL input perform
   no reset. `AuthGuard` routes to `/login` on the resulting unauthenticated status.
+
+Update (2026-12-20): logout now clears the React Query cache too — `AuthGuard`'s
+unauthenticated effect calls `queryClient.clear()` (plus persisted home sections and
+search recents), so the logout cache leak noted above is closed. Switch and logout
+still clear through their own paths; no shared `clearSessionCaches()` helper exists.

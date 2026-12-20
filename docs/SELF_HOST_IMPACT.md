@@ -1,65 +1,126 @@
-# Self-Host Migration — Impact Checklist
+# Self-Host Migration — Status
 
-Target: runtime-configurable backend URL, SecureStore storage, manual + QR input, `/health` validation,
-Profile server switching, correct auth/playback handling, no hardcoded deployment URLs in the generic APK.
+Rewritten 2026-12-20 from the current source (`src/features/server/`,
+`src/api/apiClient.ts`, `src/app/_layout.tsx`). The runtime-server migration
+is **implemented**: persisted server URL, `/health` validation, first-launch
+setup screen + backend setup wizard, atomic server switching, and admin
+screens. Remaining gaps: QR server entry (not built), and deployment-owned
+hosts that stay fixed by design (share/universal-link host, version-config
+URL, Expo updates URL — see §2 rows 5, 9, 11, 12).
 
-Status today: NONE of this exists. Everything below is build-time static. Do not assume any of it is implemented.
+Decisions: ADR 0001 (runtime URL), ADR 0002 (switch reset), ADR 0003
+(playback across switches) in `docs/decisions/`. Backend contracts:
+`docs/contracts/server-health.md` and `docs/contracts/backend-setup.md`.
+The original rationale audit is `docs/ARCHITECTURE_AUDIT.md` §7 (historical;
+its "build-time hardcoded" findings F2/F3 predate this migration).
 
-## 1. Server-URL storage and config (to build)
+## 1. Server-URL storage and config — Done (one amendment)
 
-- New SecureStore key for server URL, beside `sonic_access_token` / `sonic_refresh_token` in `src/features/auth/utils/tokenStorage.ts`.
-- New runtime server module (single source of truth). Must support get/set/clear, trailing-slash normalization, `http(s)` validation.
-- Migration: existing installs have no stored URL and must fall back to `EXPO_PUBLIC_API_URL` once, then persist.
-- `docs/ARCHITECTURE_AUDIT.md` section 7 has the full rationale.
+- Done: runtime server module is `src/features/server/utils/serverConfig.ts`
+  (normalize/validate: scheme required, `http(s)` only, sub-paths rejected,
+  canonical bare origin) + `serverStore.ts` + `serverStorage.ts`.
+- Amended: the URL persists in **AsyncStorage** (`@sonic_server_url`), not
+  SecureStore. SecureStore keeps session secrets (tokens, device ID); ADR 0001
+  records the deviation.
+- Done: migration in `serverStore.doLoad()` — a stored URL wins; otherwise an
+  already-signed-in install adopts the baked `EXPO_PUBLIC_API_URL` once and
+  persists it; a fresh install with no stored URL goes `unconfigured` and the
+  server-setup screen takes over. A storage-read failure stays `unconfigured`
+  without overwriting anything (never migrates over an unread URL).
 
-## 2. Every static implementation point to change (verified)
+## 2. Static implementation points — current state (verified)
 
-| # | File | Symbol | Current behavior |
-|---|------|--------|------------------|
-| 1 | `src/api/apiClient.ts` | `BASE_URL`, `MEDIA_URL`, `axios.create({baseURL})` | Baked at import; refresh uses `axios.post(BASE_URL/auth/refresh)` |
-| 2 | `src/features/auth/utils/tokenManager.ts` | `doRefresh()` | `fetch(BASE_URL/auth/refresh)` |
-| 3 | `src/features/playback/services/playerSetup.ts` | `PLAYER_CONFIG.progressSync.http.url` | Baked `${BASE_URL}/listening/progress-sync` at boot |
-| 4 | `src/features/playback/utils/playbackHelpers.ts` | (removed) `getPlaybackUrl()` | Gone: playback state holds the backend `streamUrl` directly; no `BASE_URL`-derived playback URL remains |
-| 5 | `src/features/song/utils/shareSong.ts` | `shareSong()` | Share links from `SHARE_LINK_BASE` (`src/lib/`) |
-| 6 | `src/features/collections/hooks/useCollectionActions.tsx` | share handler | Playlist share links from `SHARE_LINK_BASE` (`src/lib/`) via `sharePlaylist()`; publish via PATCH |
-| 7 | `src/features/collections/components/CollectionAlbumHeader.tsx` | share button | Delegates to the hook's share handler (props); no link building of its own |
-| 8 | `src/features/home/components/HorizontalSongCard.tsx` | share link | Share links from `MEDIA_URL` |
-| 9 | `app.json` | `android.intentFilters` | Host `music-sonic.vercel.app` |
-| 10 | `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | comment + resolver | Assumes backend ID shapes + iTunes fallback |
-| 11 | `src/features/app-validations/services/versionService.ts` | `CONFIG_URL` | GitHub Raw app-config URL (update/maintenance gate) |
-| 12 | `app.json` | `updates.url`, `extra.eas.projectId` | Expo update channel (deployment-owned; decide if generic APK keeps it) |
+| # | File | Symbol | Status |
+|---|------|--------|--------|
+| 1 | `src/api/apiClient.ts` | `BASE_URL`, `MEDIA_URL`, axios `baseURL` | Done: `let` live bindings seeded from env; `setApiServerUrl()` re-points bindings + axios defaults. `MEDIA_URL` follows the active server unless `EXPO_PUBLIC_MEDIA_URL` pins it. Readers must read at call time. |
+| 2 | `src/features/auth/utils/tokenManager.ts` | refresh | Done: reads `BASE_URL` at call time; session-generation guard discards stale-refresh writes after a switch. |
+| 3 | `src/features/playback/services/playerSetup.ts` | progress-sync URL | Done: config is built in `setupPlayer()`, which `ServerGuard` calls only after the server is known; `recreatePlayer()` (destroy + re-setup) re-points it on switch. |
+| 4 | `src/features/playback/utils/playbackHelpers.ts` | former `getPlaybackUrl()` | Done (removed): no such helper exists; playback holds the backend `streamUrl` directly. |
+| 5 | `src/features/song/utils/shareSong.ts` | `SHARE_LINK_BASE` | Partial by design: still the fixed `https://music-sonic.vercel.app` (`src/lib/shareLinkBase.ts`). This host is the universal-link identity and must match the intent filter; it is deliberately not the server URL. Song links carry external ids only. |
+| 6 | `src/features/collections/hooks/useCollectionActions.tsx` | playlist share | Partial by design: same fixed base; the issuing server travels as `?issuer=<server URL>` on `/p/<shareId>` links. |
+| 7 | `src/features/collections/components/CollectionAlbumHeader.tsx` | share button | Done: delegates via the `onSharePress` prop; builds no links itself. |
+| 8 | `src/features/home/components/HorizontalSongCard.tsx` | album share link | Done: now builds on `SHARE_LINK_BASE` (`/collections/<id>?isRemote=true`); song rows go through `shareSong()`. (No longer `MEDIA_URL`.) |
+| 9 | `app.json` | `android.intentFilters` | Not done by design (identifier): host `music-sonic.vercel.app` unchanged; changing it is a deployment/release decision and must stay in sync with row 5. |
+| 10 | `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | song resolver | Partial: validates external share ids (`isValidShareId`), resolves via iTunes lookup / YTM search, fails safe to `/home` with a toast. Still assumes links arrive on the fixed host/scheme. |
+| 11 | `src/features/app-validations/services/versionService.ts` | `CONFIG_URL` | Not done (deployment-owned): GitHub Raw app-config URL unchanged. |
+| 12 | `app.json` | `updates.url`, `extra.eas.projectId` | Not done (deployment-owned): Expo update channel unchanged. |
 
-Also: `MEDIA_URL` currently falls back to `BASE_URL` when `EXPO_PUBLIC_MEDIA_URL` is unset (it is unset in local `.env`).
-Web share host and API host may need to split after self-host; do not assume they stay identical.
+`EXPO_PUBLIC_MEDIA_URL` is unset in a typical local `.env`, so media follows
+the active server (row 1). If a future deployment splits web-share and API
+hosts, rows 5/9 are the coupling points.
 
-## 3. Auth handling on server change (to build)
+## 3. Auth handling on server change — Done
 
-- `src/features/auth/store/authStore.ts`: `login`, `signup`, `checkAuth`, `logout`, `resetAuth` all assume the current `apiClient` base URL.
-- Server switch MUST: clear both tokens, clear `user`, clear React Query cache (`queryClient.clear()`), stop playback via the same path `AuthGuard` uses (`stop()` in `src/app/_layout.tsx`).
-- Device ID (`sonic_device_id` in `src/api/apiClient.ts`) is per-device, not per-server. Decide: keep global or namespace per server.
-- `/health` validation client does not exist. Must add with timeout, error states, and no double-toast with the global interceptor.
+- Done: `performServerSwitch()` (`src/features/server/utils/serverSwitch.ts`)
+  invalidates the session generation first (`sessionGeneration.ts`: in-flight
+  token refreshes for the old server skip every write to the new session),
+  then clears both tokens + user via the same `tokenStorage.clearTokens()` +
+  `resetAuth()` sequence as the 401 interceptor. No best-effort server logout
+  call, so a dead old server cannot stall the switch.
+- Done: `/health` validation client (`src/features/server/api/serverValidation.ts`):
+  plain `fetch` bypassing the shared `apiClient` (no interceptors, no token
+  refresh, no global toasts → no double-toast), 15 s timeout, Sonic identity
+  proven by response-body shape, inline error states.
+- Unchanged default: device ID (`sonic_device_id` in `apiClient.ts`) stays
+  global per device, not namespaced per server.
+- Related fix since the original checklist: logout now also clears the React
+  Query cache — `AuthGuard`'s unauthenticated effect calls `queryClient.clear()`
+  (plus persisted home sections and search recents). There is still no single
+  shared `clearSessionCaches()` helper; switch and logout clear through their
+  own paths.
 
-## 4. Playback handling on server change (to build)
+## 4. Playback handling on server change — Done
 
-- Clear: native queue (`TrackPlayer.clear()`), `trackMap` (`usePlaybackStore.reset()`), `useJobStore` jobs, `useSmartQueueStore.reset()` + module singletons in `smartQueueService.ts`, `pendingJobId`, `streamUrl`.
-- Cancel: `pollJobStatus()` loops in `src/features/playback/services/pollingResolver.ts` (no AbortSignal today; must add or gate on server-generation token).
-- Re-point: native `progressSync` URL + auth headers. Today only headers are updatable (`updateProgressSyncHeaders` in `src/features/playback/hooks/useProgressSyncAuth.ts`); URL update needs an RNTP API check.
-- `playPlaylist()` reuses one server-issued `playbackToken` for all tracks (`src/features/playback/hooks/usePlayer.ts`). Tokens must never cross servers.
-- Backend contract the new server must satisfy: `POST /song/play`, `GET /song/job/:id`, `GET /recommend`, `/playlist/*`, `/listening/*`, `/discovery/genre`, `/auth/*`, plus `song.streamUrl` + `playbackToken` semantics. Missing `/recommend` silently disables radio (`getRecommendations()` returns `[]`).
+- Done: the switch cancels job polling (generation-guarded
+  `cancelJobSession()` / `JobPollingCancelledError`), playlist resolution,
+  smart-queue work + radio reset, list-queue work, and playback recovery;
+  then stops playback via the same `stop()` path `AuthGuard` uses on logout
+  (native stop + queue clear + playback-store/`trackMap` reset); clears the
+  native progress-sync token; and re-points the player with `recreatePlayer()`.
+  See ADR 0003 for the verified `@rntp/player` v5 destroy/re-setup route
+  (no progress-sync URL-update API; no restart fallback remains).
+- Done by construction: the native queue is cleared, never rebuilt, so no
+  server-issued `playbackToken` or `streamUrl` crosses servers; queued
+  tracks re-resolve via `POST /song/play` on next play.
+- Backend contract satisfied by the new server: `POST /song/play`,
+  `GET /song/job/:id`, `GET /recommend`, `/playlist/*`, `/listening/*`,
+  `/discovery/genre`, `/auth/*`, plus `song.streamUrl` + `playbackToken`
+  semantics — see `docs/contracts/` (`playback.md`, `library-search.md`,
+  `authentication.md`). Missing `/recommend` still fails silently:
+  `getRecommendations()` returns `[]` on any error.
 
-## 5. UI to build
+## 5. UI — Done except QR
 
-- Server input: manual URL field + QR scan. No camera/barcode dependency installed today; adding one needs permissions and EAS config.
-- Entry points: first-run / login screen affordance + Profile settings row (`src/features/profile/screens/ProfileScreen.tsx` has no server UI today).
-- Validation UX: checking → reachable (`/health` OK) → saved; unreachable → inline error, keep old server.
+- Done: manual URL entry on the first-launch/login server-setup screen
+  (`src/features/server/screens/ServerSetupScreen.tsx`, route
+  `(auth)/server-setup`) and in Profile/Settings server management
+  (`ServerManagementScreen`, route `/settings/server`, reached from the
+  settings hub).
+- Not done: QR scan entry. No camera/barcode dependency is installed
+  (`package.json`) and no QR code exists in `src/`; adding one still needs
+  permissions + EAS config.
+- Done: validation UX — editing → validating (`/health`) → explicit confirm
+  (warns: sign-out + playback stop) → switching. Unreachable/invalid input
+  shows an inline error and keeps the old server; same-URL input is rejected;
+  a `setupRequired` backend is rejected in the switch flow with guidance to
+  use the login-screen setup path.
+- Done beyond the original scope: first-launch backend setup wizard
+  (`SetupWizardScreen` + `useSetupWizard` + `setupApi.ts`, route
+  `(auth)/setup-wizard`; contract `docs/contracts/backend-setup.md`), the
+  post-setup create-admin flow, and admin screens for songs, storage, and
+  users (`/admin-songs`, `/admin-storage`, `/admin-users`, admin-guarded).
 
-## 6. Verification checklist for the migration
+## 6. Verification checklist — still open (unverified on device)
 
-- [ ] Fresh install with no stored URL falls back to baked URL once, then persists.
-- [ ] Invalid URL (typo, non-HTTP, timeout, non-Sonic host) is rejected before save.
-- [ ] Server switch clears tokens, user, caches, queue, jobs, smart-queue, polling.
-- [ ] Playback stops on switch; no audio continues against the old server.
-- [ ] Login → play → background → lock-screen controls work against the NEW server.
-- [ ] Progress sync posts to the NEW `/listening/progress-sync` with a fresh token.
-- [ ] Share links and deep links resolve against the correct host.
-- [ ] Old-server data never flashes after switch (no stale playlists/history).
+None of these were exercised on a device for this status rewrite; boxes stay
+unchecked. Where unit tests pin the logic, that is noted — unit-green is not
+device proof.
+
+- [ ] Fresh install with no stored URL falls back to baked URL once, then persists. (Code path in `serverStore.doLoad()`; needs an upgraded signed-in install to prove. Unverified on device.)
+- [ ] Invalid URL (typo, non-HTTP, timeout, non-Sonic host) is rejected before save. (Logic pinned by `serverConfig.test.ts` + `serverValidation.test.ts`; on-device timeout/reachability unverified.)
+- [ ] Server switch clears tokens, user, caches, queue, jobs, smart-queue, polling. (Sequence in `performServerSwitch()`; device ordering unverified.)
+- [ ] Playback stops on switch; no audio continues against the old server. (Unverified on device.)
+- [ ] Login → play → background → lock-screen controls work against the NEW server. (Unverified on device.)
+- [ ] Progress sync posts to the NEW `/listening/progress-sync` with a fresh token. (Unverified on device.)
+- [ ] Share links and deep links resolve against the correct host. (Fixed-host behavior pinned by `shareLink.test.ts` / `playlistShareLink.test.ts` / `deepLinkTarget.test.ts`; tapping a real link on device unverified.)
+- [ ] Old-server data never flashes after switch (no stale playlists/history). (Unverified on device.)

@@ -1,28 +1,32 @@
-# Sonic Jam — Agent Guide
+# Sonic Music — Agent Guide
 
 > Read this file before modifying anything. It is the entry point for AI-assisted development.
-> Docs: architecture `docs/ARCHITECTURE.md` + `docs/FILE_INVENTORY.md` · audit `docs/ARCHITECTURE_AUDIT.md` ·
-> self-host `docs/SELF_HOST_IMPACT.md` · protocol `docs/TASK_PROTOCOL.md` · contracts `docs/contracts/` ·
-> decisions `docs/decisions/` · skills `docs/skills/` · tooling `docs/TOOLING.md`.
-> `PR_DESCRIPTION.md` at repo root is STALE (describes old `src/store`, `expo-audio`, Explore/YouTube code that no longer exists). Do not trust it.
+> Docs: overview `README.md` · architecture `docs/ARCHITECTURE.md` + `docs/FILE_INVENTORY.md` ·
+> audit `docs/ARCHITECTURE_AUDIT.md` · self-host status `docs/SELF_HOST_IMPACT.md` ·
+> protocol `docs/TASK_PROTOCOL.md` · contracts `docs/contracts/` (index: `docs/contracts/README.md`) ·
+> decisions `docs/decisions/` (index: `docs/decisions/README.md`) · skills `docs/skills/` ·
+> tooling `docs/TOOLING.md`.
 
 ## What this is
 
-Expo + React Native music app. Single-backend client today: backend URL is baked at build time via `EXPO_PUBLIC_API_URL`.
+Expo + React Native self-hosted music streaming client. The backend URL is a runtime setting: stored
+on-device (AsyncStorage `@sonic_server_url`, owned by `src/features/server/`), validated via
+unauthenticated `GET /health`, and switchable from Settings. `EXPO_PUBLIC_API_URL` is only a build-time
+seed (adopted once on upgrade for signed-in installs); `EXPO_PUBLIC_MEDIA_URL` optionally pins a media host.
 File-based routing (expo-router), one Axios client, Zustand for client state, React Query for server cache, `@rntp/player` v5 for native audio.
 
 ## Stack (verified in package.json / app.json)
 
 - `expo ~54.0.33`, `react 19.1.0`, `react-native 0.81.5`, `expo-router ~6.0.23`
-- `@rntp/player ^5.0.0`, `axios`, `zustand`, `@tanstack/react-query`, `nativewind`, `tailwindcss`
+- `@rntp/player 5.13.0`, `axios`, `zustand`, `@tanstack/react-query`, `nativewind`, `tailwindcss`
 - Requires a development build (`expo-dev-client`). Expo Go will not work (native player + other native modules).
 - No `android/` or `ios/` folders (managed prebuild). EAS profiles build APKs (`eas.json`).
 
 ## Entry points
 
-- `src/app/_layout.tsx` — `RootLayout`: providers, `VersionGuard`, `AuthGuard`, `Stack`, `setupPlayer()`, `TrackPlayer.registerBackgroundEventHandler`.
-- `src/app/index.tsx` — redirects to `/login`; `AuthGuard` decides the real destination.
-- `src/app/(auth)/` — login, signup. `src/app/(tabs)/` — home, search, library, processing + hidden profile, collections/[id], song/[id], about/developers.
+- `src/app/_layout.tsx` — `RootLayout`: providers, `VersionGuard` → `ServerGuard` → `AuthGuard` → `Stack`. `ServerGuard` loads the stored server URL, runs `setupPlayer()` once the server is known, and routes unconfigured installs to server setup; `TrackPlayer.registerBackgroundEventHandler` is registered at module scope.
+- `src/app/index.tsx` — redirects to `/login`; the guards decide the real destination.
+- `src/app/(auth)/` — login, signup, create-admin, server-setup, setup-wizard. `src/app/(tabs)/` — home, search, library + hidden collections/[id], song/[id], p/[id]. `src/app/settings/` — settings hub, account (profile), server management. `src/app/admin-*.tsx` — admin-guarded screens.
 - `src/app/player.tsx` — full-screen modal player. `src/app/notification.click.tsx` — notification tap bounce to `/player`.
 
 ## Must-read before changing an area
@@ -30,11 +34,12 @@ File-based routing (expo-router), one Axios client, Zustand for client state, Re
 - Auth/networking: `src/api/apiClient.ts`, `src/features/auth/store/authStore.ts`, `src/features/auth/utils/tokenManager.ts`, `src/features/auth/utils/tokenStorage.ts`
 - Playback: `src/features/playback/services/playerSetup.ts`, `src/features/playback/hooks/usePlayer.ts`, `src/features/playback/components/PlaybackSync.tsx`, `src/features/playback/services/trackPlayerService.ts`, `src/features/playback/utils/playbackHelpers.ts`, `src/features/playback/services/smartQueueService.ts`
 - Data cache: `src/app/_layout.tsx` (QueryClient), `src/features/library/hooks/useLibrary.ts`, `src/features/collections/hooks/useCollection.ts`
+- Server/self-host: `src/features/server/store/serverStore.ts`, `src/features/server/utils/serverConfig.ts`, `src/features/server/utils/serverSwitch.ts`, `src/features/server/hooks/useServerSwitch.ts`, `src/features/server/api/serverValidation.ts`, `src/features/server/api/setupApi.ts`
 
 ## Hard rules
 
 1. Do NOT convert lazy `await import()` of `authStore` / `usePlaybackStore` / `useProgressSyncAuth` in `apiClient.ts`, `tokenManager.ts`, `trackPlayerService.ts` to static imports. They exist to avoid cycles and background-thread breakage.
-2. Do NOT add new `BASE_URL` / `MEDIA_URL` imports. All server-URL access must eventually go through one runtime server module (see self-host doc). No new hardcoded hosts.
+2. Do NOT bake a server URL at module scope and do NOT add hardcoded hosts. The runtime server module (`src/features/server/utils/serverConfig.ts` + `serverStore.ts`) is the single source of truth; `apiClient`'s `BASE_URL` / `MEDIA_URL` are live bindings updated via `setApiServerUrl()` — read them at call time inside functions, never capture them at import time (see `docs/SELF_HOST_IMPACT.md`).
 3. Do NOT trust React Query cache across logout or server change. Any session reset must clear `queryClient`, native queue, `trackMap`, `useJobStore`, `useSmartQueueStore`, polling, and progress-sync state together.
 4. Do NOT edit only one side of a duplicated pair: foreground `PlaybackSync` + background `trackPlayerService` both handle `MediaItemTransition`; `apiClient` 401-refresh + `tokenManager.ensureFreshToken()` both refresh tokens.
 5. Do NOT build on dead code: `findAddToQueueInsertIndex`, `extendQueue`, `syncQueueTokens`, `RepeatManager.handlePlaybackEnd`, `SocialAuthButtons` (no handlers, unused).
@@ -43,8 +48,8 @@ File-based routing (expo-router), one Axios client, Zustand for client state, Re
 
 ## Architecture lock
 
-The structure in `docs/ARCHITECTURE.md` (baseline commit `4846096`: 294 files, 39,370 lines) is the
-architectural baseline. These rules are non-negotiable:
+The structure in `docs/ARCHITECTURE.md` is the architectural baseline (its head records the baseline
+commit and stats). These rules are non-negotiable:
 
 1. The existing folder structure is the project's architectural baseline.
 2. Agents must preserve the existing feature-based organization.
@@ -100,7 +105,7 @@ Lightweight only. Pure-helper suites exist (`node:test`, beside the module under
 | Touch auth/network/playback/server code | `docs/ARCHITECTURE_AUDIT.md` + must-read list above |
 | Integrate an API | The relevant `docs/contracts/` file |
 | Make an architecture-level choice | `docs/decisions/` (check for an applicable ADR first) |
-| Do self-host work | `docs/SELF_HOST_IMPACT.md` (the migration is NOT implemented) |
+| Do self-host work | `docs/SELF_HOST_IMPACT.md` (status: runtime URL, switching, wizard implemented; QR entry outstanding) |
 | Run dev commands | `docs/TOOLING.md` (several npm scripts are broken) |
 | Repeat specialized work | `docs/skills/` (feature slice, API integration, playback queue) |
 
@@ -113,7 +118,7 @@ Lightweight only. Pure-helper suites exist (`node:test`, beside the module under
 
 ## Key gotchas
 
-- Real audio URL is `song.streamUrl` + `playbackToken` header, NOT `BASE_URL/song/:id` (`getPlaybackUrl()` is display state only).
+- Real audio URL is `song.streamUrl` + `playbackToken` header (both server-issued, per server). There is no `BASE_URL`-derived playback URL helper; stream URLs and playback tokens never carry across a server switch.
 - `trackMap` mirrors full tracks because RNTP v5 strips custom props. Clearing the native queue without clearing `trackMap` resurrects stale songs.
 - `getRecommendations()` returns `[]` on any error, so radio fails silently if `/recommend` is missing.
 - `package.json` pre-hooks reference missing `scripts/generate-project-docs.js`, so `npm start` / `npm run android|ios|web|lint` fail before running; invoke `npx expo …` / `npx tsc` directly. `postinstall` runs `patch-package` with no `patches/` dir (harmless noise). Full report: `docs/TOOLING.md`.
