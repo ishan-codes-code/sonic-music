@@ -187,7 +187,6 @@ export type {
   SetupNavMethod,
 } from './utils/setupNavigation';
 export {
-  BAKED_SERVER_URL,
   isLocalHostUrl,
   normalizeServerUrl,
   validateServerUrl,

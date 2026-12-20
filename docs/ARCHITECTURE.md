@@ -1086,6 +1086,18 @@
   stale `playing`/`loading` stay `pending` (util 51→61, test 109→137,
   6 tests). Suites 903 green. Working tree: **386 files, 57,141 lines**.
   Re-baseline on commit.
+- Rename/share cleanup (chore/rename-share-cleanup, on `ce61675`):
+  +`lib/shareLink.ts` (62) + `shareLink.test.ts` (79) — link-only share
+  payload (`shareLinkOnly()`: Android `message` + item title, iOS `url` +
+  title, never both) routed through `shareSong`/`sharePlaylist`/
+  `HorizontalSongCard` album share/`useCollectionActions` remote-album
+  share; app display name `Sonic` → `Sonic Music` (`app.json` `name` +
+  user-visible brand strings; slug/scheme/package/host unchanged);
+  build-time server seed removed (`BAKED_SERVER_URL` and the
+  `EXPO_PUBLIC_API_URL`/`EXPO_PUBLIC_MEDIA_URL` reads gone;
+  `BASE_URL`/`MEDIA_URL` start undefined, media always follows the active
+  server, first-launch setup field empty). Working tree: **388 files,
+  57,244 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1136,7 +1148,7 @@ Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuil
 | Deep links | `app.json` `android.intentFilters` + `scheme: sonic` | Host `music-sonic.vercel.app`; in-app resolver `src/features/song/` |
 | OTA updates | `app.json` `updates.url` + `assets/version.json` | Channel via `extra.eas.projectId`; gate logic in `src/features/app-validations/` |
 | Build profiles | `eas.json` | No local credentials in repo |
-| Env (build-time) | `.env` (gitignored) | `EXPO_PUBLIC_API_URL` only; `EXPO_PUBLIC_MEDIA_URL` unset → falls back to API URL |
+| Env (build-time) | — | No build-time server env vars; the server is entered in the app at first launch and stored on-device |
 | TS paths | `tsconfig.json` | `@/*` alias; strict mode |
 | Native projects | ABSENT (generated) | `expo run:android` / `expo run:ios` prebuild; `android/` + `ios/` gitignored |
 | Icons/splash art | `assets/images/sonicIcons/{android,ios,web}/` | `xxxhdpi` foreground used for splash; `AppIcon~ios-marketing.png` for iOS |
@@ -1411,6 +1423,7 @@ layout constants (import-free leaf).
 | Theme/tokens | `src/lib/theme.ts` | `NAV_THEME`; NativeWind classes reference `tailwind.config.js` tokens |
 | Class merging | `src/lib/utils.ts` | `cn()`; use everywhere instead of manual joins |
 | Share-link host | `src/lib/shareLinkBase.ts` | `SHARE_LINK_BASE`; neutral home (song + playlist links build on it, neither feature owns it) |
+| Link-only share payload | `src/lib/shareLink.ts` | `shareLinkOnly()`; Android `message` + title, iOS `url` + title (never both); title is the item's name |
 | Deep-link target | `src/lib/deepLinkTarget.ts` | Pending `/p/<id>` + `/song/<id>` target: `+native-intent` records, AuthGuard consumes; neutral home so neither route nor guard layer owns it |
 | Global styles | `src/global.css` | NativeWind entry; keep minimal |
 | Toast access | `src/features/Toast/` | `useToast()` in React, `toastImperative` outside React |
@@ -1421,7 +1434,7 @@ layout constants (import-free leaf).
 
 | Area | Files | Lines |
 |------|------:|------:|
-| `src/api` | 3 | 734 |
+| `src/api` | 3 | 732 |
 | `src/app` | 29 | 1,255 |
 | `src/components` | 24 | 2,665 |
 | `src/features/Toast` | 3 | 318 |
@@ -1429,24 +1442,24 @@ layout constants (import-free leaf).
 | `src/features/app-validations` | 7 | 1,062 |
 | `src/features/artist` | 14 | 1,917 |
 | `src/features/artwork-colors` | 3 | 243 |
-| `src/features/auth` | 21 | 2,055 |
-| `src/features/collections` | 15 | 2,608 |
+| `src/features/auth` | 21 | 2,061 |
+| `src/features/collections` | 15 | 2,604 |
 | `src/features/drawer` | 5 | 321 |
 | `src/features/history` | 5 | 505 |
-| `src/features/home` | 17 | 1,913 |
-| `src/features/library` | 30 | 2,796 |
+| `src/features/home` | 17 | 1,910 |
+| `src/features/library` | 30 | 2,792 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
 | `src/features/playback` | 92 | 18,649 |
 | `src/features/processing` | 2 | 55 |
 | `src/features/profile` | 1 | 114 |
 | `src/features/search` | 33 | 2,616 |
-| `src/features/server` | 40 | 13,367 |
+| `src/features/server` | 40 | 13,340 |
 | `src/features/settings` | 5 | 487 |
-| `src/features/song` | 4 | 536 |
-| `src/lib` | 7 | 498 |
+| `src/features/song` | 4 | 532 |
+| `src/lib` | 9 | 639 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **386** | **57,141** |
+| **Total** | **388** | **57,244** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),

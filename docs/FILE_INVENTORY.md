@@ -883,12 +883,18 @@
 > Docs refresh (2026-12-20, branch `docs/readme-refresh`): docs-only, no `src/` changes.
 > Working tree re-verified (`find src -type f` + `wc -l`): **386 files, 57,141 lines**.
 > Baseline hash above unchanged (not re-baselined).
+> Rename/share cleanup (uncommitted, 2026-12-20, on `ce61675`):
+> +`lib/shareLink.ts` (62) + `shareLink.test.ts` (79, 6 tests) — link-only
+> share payload routed through `shareSong`/`sharePlaylist`/
+> `HorizontalSongCard`/`useCollectionActions`; app display name →
+> `Sonic Music`; build-time server seed removed (no `BAKED_SERVER_URL`, no
+> `EXPO_PUBLIC_*` reads). Working tree: **388 files, 57,244 lines**.
 
-## `src/api` — 3 files, 734 lines
+## `src/api` — 3 files, 732 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
-| `src/api/apiClient.ts` | 372 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
+| `src/api/apiClient.ts` | 370 | Shared Axios client: `BASE_URL`/`MEDIA_URL` (runtime-settable via `setApiServerUrl`), auth + device-ID interceptors, 401 refresh queue (generation-tagged, takeover, ownership-guarded, captured-URL + stamped save, network failures preserve the session; login 401s skip refresh, inline-error screens skip toasts — see `requestPolicy`; refresh no longer touches the progress-sync header) |
 | `src/api/requestPolicy.ts` | 119 | Pure apiClient policy: login + refresh refresh-skip + success/error toast suppression for login/signup/admin-users + silent history-token errors + silent lyrics errors (inline states) + silent shared-playlist preview/save + sharing-code skip (publish/unpublish share their URL with plain edits) |
 | `src/api/requestPolicy.test.ts` | 243 | `node:test` (17): login/refresh skip vs other-401 refresh (incl. history-token refresh entry), toast suppression matrix (incl. silent history-token + silent lyrics + silent shared-playlist + sharing codes) |
 
@@ -955,7 +961,7 @@
 | `src/components/ui/tabs.tsx` | 68 | Tabs primitives over `@rn-primitives/tabs` † |
 | `src/components/ui/text.tsx` | 88 | Text variants (`cva`) + class context † |
 
-## `src/lib` + `src/global.css` — 8 files, 557 lines
+## `src/lib` + `src/global.css` — 10 files, 698 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -964,6 +970,8 @@
 | `src/lib/tabTransitions.ts` | 67 | Tested tab-transition stops/evaluators + `getActiveTabName()` (wired in `(tabs)/_layout`) |
 | `src/lib/tabTransitions.test.ts` | 82 | `node:test` (11): switch/push stops at -1/±0.5/0/clamp, active-tab derivation |
 | `src/lib/shareLinkBase.ts` | 7 | `SHARE_LINK_BASE` (neutral home for song + playlist share links) |
+| `src/lib/shareLink.ts` | 62 | Link-only share payload + `shareLinkOnly()` (Android `message`, iOS `url`, item title; RN resolved lazily, deps injectable for tests) |
+| `src/lib/shareLink.test.ts` | 79 | `node:test` (6): payload shape per platform + dispatch with mocked Platform.OS/Share |
 | `src/lib/deepLinkTarget.ts` | 108 | Pending deep-link target: `/p/<id>` + `/song/<id>` + remote `/collections/<id>?isRemote=true` extractor (https/sonic/bare forms, query preserved) + get/set/clear slot (neutral home for `+native-intent` capture and AuthGuard consume) |
 | `src/lib/deepLinkTarget.test.ts` | 149 | `node:test` (13): extractor matrix (forms, strict playlist id, song query, remote-album capture/rejects, garbage) + slot round-trip |
 | `src/global.css` | 59 | NativeWind global stylesheet entry (dark `--popover` 9% lightness) |
@@ -1022,7 +1030,7 @@
 | `src/features/artwork-colors/hooks/useArtworkColors.ts` | 75 | Cache-seeded hook with stale-URL guard |
 | `src/features/artwork-colors/services/artworkColorService.ts` | 160 | Palette extraction + 150-entry LRU cache + fallback |
 
-## `src/features/auth` — 21 files, 2,031 lines
+## `src/features/auth` — 21 files, 2,061 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1038,7 +1046,7 @@
 | `src/features/auth/screens/SignupScreen.tsx` | 210 | Signup form UI (title/subtitle + token prefill props for the admin flow) + "Have an admin token?" toggle with `SecretInput` + dynamic keyboard padding/scroll wiring |
 | `src/features/auth/store/authStore.ts` | 191 | Session state: login/signup (returns server message)/logout (after token-removal failure, re-reads the refresh token: still signed in → reject + retry, already gone → finish sign-out)/`checkAuth`/quiet stale-guarded `refreshUser`/`resetAuth` (session ends also clear the native progress-sync header directly) |
 | `src/features/auth/utils/refreshError.ts` | 46 | Pure `isNetworkRefreshError()` classifier: network-level refresh failures (no response) preserve the session |
-| `src/features/auth/utils/tokenManager.ts` | 180 | JWT expiry decode + `ensureFreshToken()` pre-flight refresh (generation-guarded, takeover, ownership-guarded finally, captured-URL + stamped save; no longer touches the progress-sync header) |
+| `src/features/auth/utils/tokenManager.ts` | 186 | JWT expiry decode + `ensureFreshToken()` pre-flight refresh (generation-guarded, takeover, ownership-guarded finally, captured-URL + stamped save; no longer touches the progress-sync header) |
 | `src/features/auth/utils/tokenStorage.ts` | 121 | Serialized SecureStore token get/save/clear (history key rides in clear) + generation-stamped `saveTokensIfCurrent`/`saveHistoryTokenIfCurrent` |
 | `src/features/auth/utils/validation.ts` | 59 | `validateLogin`/`validateSignup`/`validateSetupToken` field rules + `buildSignupPayload` (token key omitted unless shown) |
 | `src/features/auth/utils/validation.test.ts` | 70 | `node:test` (5): shown-blank token error, payload with/without token, trim/lowercase rules |
@@ -1047,7 +1055,7 @@
 | `src/features/auth/utils/historyToken.ts` | 182 | History-token lifecycle: `ensureHistoryToken()` (fetch-if-needed via apiClient 401→refresh→retry, generation/server/status-guarded stamped save), `restoreProgressSyncToken()`, `clearProgressSyncHeader()` |
 | `src/features/auth/utils/historyTokenPolicy.ts` | 110 | Pure history-token policy: safe JWT exp decode, 7-day refresh rule, usability, history-first/access-fallback header selection, session-currency check |
 | `src/features/auth/utils/historyTokenPolicy.test.ts` | 231 | `node:test` (21): expiry decode, refresh rule + boundaries, usability, header selection/fallback, session currency |
-## `src/features/collections` — 15 files, 2,608 lines
+## `src/features/collections` — 15 files, 2,604 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1060,7 +1068,7 @@
 | `src/features/collections/components/StickyCollectionHeader.tsx` | 296 | Collapsing blur header on scroll (shared `onBack`, no router; `song(s)` subtitle; touch-safe scrolled artwork-accented Play/Pause via threshold-crossing `isScrolled` + `pointerEvents` gate, Play optical `ml-0.5`; accent animates neutral→accent, `controlState`-bound toggle) † |
 | `src/features/collections/hooks/useCollection.ts` | 170 | Remote-vs-local fetch + mapping into `Collection` (pending playlist shapes pass through untouched; maps shareable external ids + playlist `shareId`) + pure `mapHomeSectionToCollection`; warms the artwork palette on data arrival |
 | `src/features/collections/hooks/useCollectionPlayback.ts` | 107 | Collection playback (split from `CollectionScreen`): Play-all (local via `playPlaylist`, mixes + remote as a list via `playList`, shuffle random starts) + song-press handling (identity taps via `skipToPlaylistIndex` / `skipToListIndex`, single-song identity fallback) + row queue handlers |
-| `src/features/collections/hooks/useCollectionActions.tsx` | 304 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites shares) + more-press drawer (Share + Edit for the owner on Favorites, no Delete); owns edit/delete/share modal state; remote albums share the direct collection link (`SHARE_LINK_BASE/collections/<id>?isRemote=true`, failures toast) |
+| `src/features/collections/hooks/useCollectionActions.tsx` | 300 | Collection actions (split from `CollectionScreen`): rename (`handleUpdatePlaylist`, mapped failure toast), delete (`confirmDelete`, refuses non-deletable), remove song (`handleRemoveSong` + queue sync), new-flow share (`handleSharePress` + publish dialog + collection refetch, pure decision helper, Favorites shares) + more-press drawer (Share + Edit for the owner on Favorites, no Delete); owns edit/delete/share modal state; remote albums share the direct collection link (`SHARE_LINK_BASE/collections/<id>?isRemote=true`, failures toast) |
 | `src/features/collections/utils/playlistShareAction.ts` | 43 | Pure detail-screen share decision (sheet/dialog/empty/unavailable, zero imports; system playlists share) |
 | `src/features/collections/utils/playlistShareAction.test.ts` | 86 | `node:test` (4): empty guard, sheet (owner + reshare), owner dialog, non-owner legacy toast |
 | `src/features/collections/utils/collectionControlState.ts` | 61 | Pure installed-queue control derivation (`idle`/`pending`/`loading`/`playing`/`paused`; not-installed + `error`/`idle` → `idle` for Play-retry, stale `playing`/`loading` → `pending`; zero runtime imports) |
@@ -1087,7 +1095,7 @@
 | `src/features/history/components/HistorySongCard.tsx` | 283 | History row card mirroring the song-row look (48px artwork, ghost icon buttons, played-at line) † |
 | `src/features/history/screens/HistoryScreen.tsx` | 143 | History list screen (also the Recents tab) † |
 
-## `src/features/home` — 17 files, 1,913 lines
+## `src/features/home` — 17 files, 1,910 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1103,12 +1111,12 @@
 | `src/features/home/components/FeedSection.tsx` | 155 | Chart section list with exported header/error states † |
 | `src/features/home/components/FeedSkeleton.tsx` | 61 | Feed loading skeletons † |
 | `src/features/home/components/HomeFeedHeader.tsx` | 44 | Greeting header (time-of-day greeting + immersive music subtitle) † |
-| `src/features/home/components/HorizontalSongCard.tsx` | 186 | Horizontal song card + share links (album share on `SHARE_LINK_BASE`; queue handlers passed in; stride export) † |
+| `src/features/home/components/HorizontalSongCard.tsx` | 183 | Horizontal song card + share links (album share on `SHARE_LINK_BASE`; queue handlers passed in; stride export) † |
 | `src/features/home/components/TabHeader.tsx` | 54 | Feed/Recents tab switcher (top tabBar) + far-right HeaderMenu † |
 | `src/features/home/components/MadeForYouSection.tsx` | 76 | Fixed-order mix row; empty mixes take no slot, heading hides when all empty † |
 | `src/features/home/components/MixCard.tsx` | 93 | Per-mix fixed-size slot: skeleton / retry / content (same height) † |
 | `src/features/home/components/BecauseYouPlayedSection.tsx` | 88 | YTM-only rows under the response title; hidden empty, shared retry † |
-## `src/features/library` — 27 files, 2,541 lines
+## `src/features/library` — 30 files, 2,792 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1124,7 +1132,7 @@
 | `src/features/library/utils/playlistShareLink.test.ts` | 140 | `node:test` (11): build/trim, id validation, https/sonic parsing, redirect mapping + passthrough |
 | `src/features/library/utils/shareErrors.ts` | 62 | Pure sharing-error readers (`shareErrorCode`/`shareErrorStatus`, unknown-safe) + action messages (zero imports) |
 | `src/features/library/utils/shareErrors.test.ts` | 105 | `node:test` (8): code/status readers, mapped copy incl. publish-400, generic fallback |
-| `src/features/library/utils/sharePlaylist.ts` | 44 | `sharePlaylist()` native share sheet with `/p/<shareId>` link (validates first) |
+| `src/features/library/utils/sharePlaylist.ts` | 47 | `sharePlaylist()` link-only native share with `/p/<shareId>` link (validates first; via `shareLinkOnly()`) |
 | `src/features/library/utils/playlistFormLimits.ts` | 30 | Form caps (name 150, description 255) + near-limit counter rule (zero imports) |
 | `src/features/library/utils/playlistFormLimits.test.ts` | 53 | `node:test` (5): caps, counter hidden/shown boundary, description cap, garbage |
 | `src/features/library/utils/libraryLayout.ts` | 30 | Pure grid/list rules (`parseLibraryLayout` invalid→grid, `toggleLibraryLayout`; zero imports) |
@@ -1323,7 +1331,7 @@
 | `src/features/search/components/AlbumListCard.tsx` | 112 | Memoized 64px album row (48px artwork + Disc3 fallback, `Album • artist • year` subtitle, ripple press; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
 | `src/features/search/components/ArtistListCard.tsx` | 111 | Memoized 64px artist row (circular avatar + User fallback, `Artist • genre` subtitle; ripple press opens the Artist page; optional ghost-X `onRemove` for Recents; no gestures/queue/drawer) |
 
-## `src/features/server` — 40 files, 13,309 lines
+## `src/features/server` — 40 files, 13,340 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
@@ -1346,7 +1354,7 @@
 | `src/features/server/components/SetupApiKeysStep.tsx` | 102 | Wizard step 4: YouTube key (`go`+submit; locked/configured variants) + save CTA |
 | `src/features/server/components/SetupFinishStep.tsx` | 112 | Wizard step 5: one-shot save/poll progress, retry + back-to-edit on failure |
 | `src/features/server/components/SetupField.tsx` | 97 | Shared wizard field idioms: plain text field (theme muted placeholder), environment-managed note, keep-saved-value note |
-| `src/features/server/hooks/useServerSetup.ts` | 156 | Setup form state + validate → check → atomic commit connect flow (every Continue re-validates via /health; Login review mode prefills current with Continue/Connect CTA; ServerGuard owns wizard/first-launch routing, hook owns same-URL ready follow-ups; attempt/mounted guards; success toasts) |
+| `src/features/server/hooks/useServerSetup.ts` | 152 | Setup form state + validate → check → atomic commit connect flow (every Continue re-validates via /health; Login review mode prefills current with Continue/Connect CTA; ServerGuard owns wizard/first-launch routing, hook owns same-URL ready follow-ups; attempt/mounted guards; success toasts) |
 | `src/features/server/hooks/useServerSwitch.ts` | 148 | Switch form state + validate → confirm → shared `performServerSwitch()` (unconfigured targets blocked with inline guidance) |
 | `src/features/server/hooks/useSetupWizard.ts` | 580 | Wizard state machine: token → storage (mode + R2/local) → playback (R2 only) → API key → finish; mode preselect from current storage, local patch + mode-verified poll, local-only step validation, one-shot save + saved-patch-aware retry, memory-only secrets, stale-async guards, poll cancellation; validates the kept session on completion (home/admin-signup with memory-only token); `beforeRemove` releases `setupPending` on abandon |
 | `src/features/server/hooks/useAdminSongs.ts` | 263 | Admin songs state: mount + pull-to-refresh load (memory-only list, failures clear it), local search/sort, one-at-a-time confirmed deletes with row progress and repeat-tap guards, refresh blocked during delete, local totals update + narrow cache invalidation on success, invalidate + reload on unknown results, leaving always allowed |
@@ -1358,8 +1366,8 @@
 | `src/features/server/screens/AdminSongsScreen.tsx` | 359 | Admin songs screen: storage header with totals, local search + shared `SectionTabs` sort toggle, delete feedback, FlatList rows (artwork, title/artists, size + last played, guarded delete with row progress, handled taps with keyboard open) with pull-to-refresh and safe-area end clearance, delete confirm dialog |
 | `src/features/server/screens/AdminStorageScreen.tsx` | 388 | Admin storage screen: current-mode card, reused wizard storage + playback steps (submit hidden, admin copy), Save (dirty-gated), inline confirm, busy status, unknown-resubmit + poll check-again cards with leave paths, safe-area end clearance |
 | `src/features/server/screens/AdminUsersScreen.tsx` | 386 | Admin users screen: Pending/Members `SectionTabs` (counts only when > 0, never disabled), action feedback, FlatList rows (name/email, admin badge, guarded approve/reject/role actions with row progress, handled taps with keyboard open) with pull-to-refresh and safe-area end clearance, confirm dialogs |
-| `src/features/server/store/serverStore.ts` | 181 | `useServerStore`: loading/unconfigured/configured, boot load + baked-URL migration (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing (and retires the pending admin token); idempotent `markSetupPending()` for boot discovery |
-| `src/features/server/utils/serverConfig.ts` | 115 | Pure URL normalize/validate, localhost check, `BAKED_SERVER_URL` |
+| `src/features/server/store/serverStore.ts` | 161 | `useServerStore`: loading/unconfigured/configured, boot load, no stored URL → unconfigured (storage-failure safe), first-time stale-token clear, `setApiServerUrl` apply; atomic `setServer` commits `setupPending` + `setupRequestId` for guard routing (and retires the pending admin token); idempotent `markSetupPending()` for boot discovery |
+| `src/features/server/utils/serverConfig.ts` | 113 | Pure URL normalize/validate, localhost check |
 | `src/features/server/utils/serverConfig.test.ts` | 174 | `node:test` (19): URL normalization/validation edge cases + localhost detection |
 | `src/features/server/utils/serverStorage.ts` | 45 | AsyncStorage `@sonic_server_url` get/set/clear; reads throw on storage failure (missing ≠ unreadable) |
 | `src/features/server/utils/serverSwitch.ts` | 88 | Shared `performServerSwitch()`: session invalidate + atomic session reset (incl. playlist-run + list-work cancel + shared `cancelJobSession()`; recents cleared by AuthGuard on unauthenticated, after step-5 `resetAuth()`) → `setServer` (setup-flag plumb-through) → player recreate |
@@ -1378,12 +1386,12 @@
 | `src/features/settings/components/CacheSizePicker.tsx` | 63 | Bottom-sheet cache-size options (200 MB–2 GB, check on saved size) |
 | `src/features/settings/screens/SettingsScreen.tsx` | 296 | Settings hub: Playback (save-only Cache size picker + Clear cache), Server, admin-only Storage/Manage Songs/Users (pending badge), About (Meet the dev + app version); focus refreshes the user quietly + reloads the badge; stack back (`router.back()`) to the opening tab; cache picker gated on preference hydration, Clear cache waits for native idle+empty before requesting deletion |
 
-## `src/features/song` — 4 files, 536 lines
+## `src/features/song` — 4 files, 532 lines
 
 | File | Lines | Responsibility |
 |------|------:|----------------|
 | `src/features/song/screens/SongDeepLinkRouteScreen.tsx` | 284 | `/song/[id]` resolver: per-source ID validation, iTunes lookup vs YTM search-match paths, play + home-first `/player` push; attempt lifecycle (abort/generation) + focus re-entry resolves reopened/same links |
-| `src/features/song/utils/shareSong.ts` | 39 | `shareSong()` native share sheet with external-id link (`SHARE_LINK_BASE`, `source=`) |
+| `src/features/song/utils/shareSong.ts` | 35 | `shareSong()` link-only native share with external-id link (`SHARE_LINK_BASE`, `source=`; via `shareLinkOnly()`) |
 | `src/features/song/utils/shareLink.ts` | 75 | Pure song share-link builders: per-source validation, URL builder, external-identity picker (`SHARE_LINK_BASE` now imported from `src/lib/`) |
 | `src/features/song/utils/shareLink.test.ts` | 138 | `node:test` (11): id validation, URL building/encoding, identity picking |
 

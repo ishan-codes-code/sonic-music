@@ -24,7 +24,7 @@ export interface ServerSwitchDeps {
 }
 
 /**
- * Atomic server switch (ADR 0002): invalidate old-server work, stop playback,
+ * Sequenced, retry-safe reset (ADR 0002): invalidate old-server work, stop playback,
  * clear session state, persist + apply the new server, re-point the player.
  *
  * Used by both switch entry points (`useServerSwitch` confirm step and the

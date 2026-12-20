@@ -5,11 +5,7 @@ import { usePlayer } from '@/features/playback/hooks/usePlayer';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import { checkServerConnection } from '../api/serverValidation';
 import { useServerStore } from '../store/serverStore';
-import {
-  BAKED_SERVER_URL,
-  isLocalHostUrl,
-  validateServerUrl,
-} from '../utils/serverConfig';
+import { isLocalHostUrl, validateServerUrl } from '../utils/serverConfig';
 import { performServerSwitch } from '../utils/serverSwitch';
 import {
   createAttemptGuard,
@@ -19,15 +15,15 @@ import {
 
 export function useServerSetup() {
   // Review mode (reached from Login) has a configured server: prefill it so
-  // the user can inspect or change it. First launch falls back to the baked
-  // URL as before; the user must still press Connect either way.
+  // the user can inspect or change it. First launch starts with an empty
+  // field; the user must still press Connect either way.
   const currentUrl = useServerStore((s) => s.serverUrl);
   // Captured once: review mode is a property of how this screen was reached,
   // not of the current store state (first launch also has a URL persisted by
   // the time a wizard back-out returns here — that is still first launch,
   // and plans its follow-up accordingly).
   const [isReviewMode] = useState(() => currentUrl !== null);
-  const [url, setUrlState] = useState(currentUrl ?? BAKED_SERVER_URL ?? '');
+  const [url, setUrlState] = useState(currentUrl ?? '');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const setServer = useServerStore((s) => s.setServer);
@@ -84,7 +80,7 @@ export function useServerSetup() {
       const plan = planConnectResult(currentUrl, result, { isReviewMode });
       if (plan.commit === 'switch') {
         // A different server was confirmed from the Login review path: run
-        // the shared atomic switch (session reset + apply + player re-point)
+        // the shared sequenced, retry-safe reset (session reset + apply + player re-point)
         // so no old-server state leaks into the new session.
         await performServerSwitch(
           result.serverUrl,

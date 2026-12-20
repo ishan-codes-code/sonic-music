@@ -57,8 +57,9 @@ before saving with an unauthenticated `GET /health` request (plain `fetch`,
   plus storage/playback/API-key configuration, saves it in one request, and
   polls `/health` until the backend is ready. The database URL is entered
   only in the backend installer — never in the app.
-- **Upgrades**: an install that is already signed in adopts the build-time
-  `EXPO_PUBLIC_API_URL` once and persists it, so existing users keep working.
+- **Upgrades**: installs keep their stored server. There is no build-time
+  server URL to adopt — a fresh install with no stored server opens server
+  setup with an empty field.
 - **Switching servers**: Settings → Server validates the new address, then
   performs a sequenced reset (retry-safe: every step is idempotent; if a late
   step fails the switch can stop mid-reset — signed out, possibly still on
@@ -101,12 +102,11 @@ history: [docs/TOOLING.md](docs/TOOLING.md).
 
 ## Environment variables
 
-Only two `EXPO_PUBLIC_*` variables are read by the client code:
-
-| Variable | Meaning |
-|---|---|
-| `EXPO_PUBLIC_API_URL` | Optional build-time seed for the server URL. Used as the initial `BASE_URL` and adopted once on upgrade for already-signed-in installs; runtime setup/switching overrides it. |
-| `EXPO_PUBLIC_MEDIA_URL` | Optional pinned media host. When unset, media follows the active runtime server; when set, it stays pinned across server switches. |
+No build-time env vars are needed for the server — it is entered in the
+app at first launch (and switchable in Settings), stored on-device, and
+validated via `/health` before saving. `BASE_URL`/`MEDIA_URL` start
+undefined until the stored (or newly entered) server URL is applied, and
+media always follows the active server.
 
 No client-side YouTube API key: the backend holds `YOUTUBE_API_KEY`
 (entered in the setup wizard) and serves search/playback itself.

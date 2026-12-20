@@ -2,11 +2,9 @@
 // Server URL configuration (pure helpers, no dependencies).
 //
 // Single place that knows what a valid Sonic server address looks like:
-// normalization, validation messages, and the build-time fallback.
+// normalization and validation messages. There is no build-time server URL:
+// the user enters the server address at first launch.
 // --------------------------------------------------------------------------
-
-export const BAKED_SERVER_URL: string | undefined =
-  process.env.EXPO_PUBLIC_API_URL;
 
 export type ServerUrlErrorCode =
   | 'empty'

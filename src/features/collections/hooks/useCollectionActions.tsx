@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { isAxiosError } from 'axios';
@@ -16,6 +15,7 @@ import { sharePlaylist } from '@/features/library/utils/sharePlaylist';
 import { canDeletePlaylist } from '@/features/library/utils/playlistGuards';
 import { playlistShareAction } from '../utils/playlistShareAction';
 import { SHARE_LINK_BASE } from '@/lib/shareLinkBase';
+import { shareLinkOnly } from '@/lib/shareLink';
 import type { Collection, CollectionTrack } from '../types';
 
 // ── Collection actions: rename / delete / remove / share ───────────
@@ -125,11 +125,7 @@ export function useCollectionActions(deps: {
         if (!collection) return;
         if (isRemoteAlbum) {
             const url = `${SHARE_LINK_BASE}/collections/${collection.id}?isRemote=true`;
-            Share.share({
-                title: 'Sonic',
-                message: `Check out ${collection.title} album on Sonic 🎵\n${url}`,
-                url,
-            }).catch(() => {
+            shareLinkOnly({ url, title: collection.title }).catch(() => {
                 toast.error('Something went wrong. Try again later.');
             });
             return;

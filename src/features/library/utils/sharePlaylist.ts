@@ -1,6 +1,6 @@
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
 import { useServerStore } from "@/features/server/store/serverStore";
-import { Share } from "react-native";
+import { shareLinkOnly } from "@/lib/shareLink";
 import {
   buildPlaylistShareUrl,
   isValidPlaylistShareId,
@@ -36,11 +36,7 @@ export async function sharePlaylist({
       shareId,
       useServerStore.getState().serverUrl,
     );
-    await Share.share({
-      title: "Sonic",
-      message: `Check out ${name} on Sonic 🎵\n${url}`,
-      url, // mainly for iOS
-    });
+    await shareLinkOnly({ url, title: name });
   } catch {
     toastImperative.show({
       type: "error",

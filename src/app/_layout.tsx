@@ -80,7 +80,7 @@ function ServerGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const segments = useSegments();
 
-  // Run once on app boot — reads the persisted server (or migrates it)
+  // Run once on app boot — reads the persisted server (or goes unconfigured)
   useEffect(() => {
     loadServer();
   }, [loadServer]);

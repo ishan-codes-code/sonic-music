@@ -47,7 +47,7 @@ export const PlayerHeader = React.memo(function PlayerHeader({ onBack, insetsTop
 
             <View className="flex-1 items-center">
                 <Text className="text-[11px] font-display tracking-[2.5px] text-white/75 uppercase">
-                    SONIC
+                    SONIC MUSIC
                 </Text>
             </View>
 

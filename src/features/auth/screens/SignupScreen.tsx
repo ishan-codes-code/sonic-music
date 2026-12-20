@@ -29,7 +29,7 @@ export interface SignupScreenProps {
 }
 
 export const SignupScreen = ({
-  title = 'Join Sonic',
+  title = 'Join Sonic Music',
   subtitle = 'Create your account and start listening.',
   initialSetupToken = null,
   initialSetupTokenServerUrl = null,
