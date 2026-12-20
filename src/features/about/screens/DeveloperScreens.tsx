@@ -16,7 +16,7 @@ export default function DeveloperScreen() {
     const insets = useSafeAreaInsets();
 
     const handleContact = () => {
-        Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic&body=Hi Ishan,');
+        Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic Music&body=Hi Ishan,');
     };
 
     return (
@@ -60,7 +60,7 @@ export default function DeveloperScreen() {
                     <View className="px-5 py-5">
                         <Text className="font-serif text-4xl leading-none text-muted-foreground">"</Text>
                         <Text className="text-[14px] leading-7 font-heading text-muted-foreground">
-                            I built Sonic because every music app felt like it was designed for someone else.
+                            I built Sonic Music because every music app felt like it was designed for someone else.
                             This one's for us — the people who actually care about how music feels.
                         </Text>
                     </View>

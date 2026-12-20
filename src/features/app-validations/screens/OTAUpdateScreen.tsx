@@ -177,7 +177,7 @@ export const OTAUpdateScreen = () => {
     };
 
     // Helper text and descriptions based on step
-    let stepTitle = 'Updating Sonic';
+    let stepTitle = 'Updating Sonic Music';
     let stepDescription = "Don't close the app. This'll just take a moment.";
 
     if (otaUpdateStep === 'checking') {
@@ -214,7 +214,7 @@ export const OTAUpdateScreen = () => {
 
                     {/* Logo / Header */}
                     <Text className="mb-12 text-[32px] font-display text-white">
-                        Sonic
+                        Sonic Music
                     </Text>
 
                     {isError ? (

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, TouchableOpacity, ViewStyle, Share } from 'react-native';
+import { View, TouchableOpacity, ViewStyle } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Image } from 'expo-image';
 import { CleanedSearchResult } from '@/features/search/types';
@@ -12,6 +12,7 @@ import type { PlaySongMetadata } from '@/features/playback/types';
 import { shareSong } from '@/features/song/utils/shareSong';
 import { pickShareIdentity } from '@/features/song/utils/shareLink';
 import { SHARE_LINK_BASE } from '@/lib/shareLinkBase';
+import { shareLinkOnly } from '@/lib/shareLink';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import * as Haptics from 'expo-haptics';
 
@@ -67,11 +68,7 @@ const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue
                     onPress: () => {
                         try {
                             const url = `${SHARE_LINK_BASE}/collections/${song.id}?isRemote=true`;
-                            Share.share({
-                                title: 'Sonic',
-                                message: `Check out ${song.title} album on Sonic 🎵\n${url}`,
-                                url,
-                            }).catch(() => { });
+                            shareLinkOnly({ url, title: song.title }).catch(() => { });
                         } catch {
                             toastImperative.show({
                                 type: 'error',
@@ -159,7 +156,7 @@ const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue
                     />
                 ) : (
                     <View className="flex-1 items-center justify-center bg-indigo-500/20">
-                        <Text className="text-indigo-400 font-bold">SONIC</Text>
+                        <Text className="text-indigo-400 font-bold">SONIC MUSIC</Text>
                     </View>
                 )}
             </View>

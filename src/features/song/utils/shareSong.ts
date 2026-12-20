@@ -1,5 +1,5 @@
 import { toastImperative } from "@/features/Toast/utils/toastSingleton";
-import { Share } from "react-native";
+import { shareLinkOnly } from "@/lib/shareLink";
 import { buildShareUrl, isValidShareId, type ShareTarget } from "./shareLink";
 
 /**
@@ -24,11 +24,7 @@ export async function shareSong({ source, id, trackName }: ShareTarget) {
   }
   try {
     const url = buildShareUrl(source, id);
-    await Share.share({
-      title: "Sonic",
-      message: `Listening to ${trackName} on Sonic 🎵\n${url}`,
-      url, // mainly for iOS
-    });
+    await shareLinkOnly({ url, title: trackName });
   } catch (error) {
     toastImperative.show({
       type: "error",

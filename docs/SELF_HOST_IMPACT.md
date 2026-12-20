@@ -23,21 +23,21 @@ its "build-time hardcoded" findings F2/F3 predate this migration).
 - Amended: the URL persists in **AsyncStorage** (`@sonic_server_url`), not
   SecureStore. SecureStore keeps session secrets (tokens, device ID); ADR 0001
   records the deviation.
-- Done: migration in `serverStore.doLoad()` — a stored URL wins; otherwise an
-  already-signed-in install adopts the baked `EXPO_PUBLIC_API_URL` once and
-  persists it; a fresh install with no stored URL goes `unconfigured` and the
-  server-setup screen takes over. A storage-read failure stays `unconfigured`
-  without overwriting anything (never migrates over an unread URL).
+- Done: boot load in `serverStore.doLoad()` — a stored URL wins; with no
+  stored URL (first launch; the build-time `EXPO_PUBLIC_API_URL` seed was
+  removed 2026-12-20) the app goes `unconfigured` and the server-setup
+  screen takes over with an empty field. A storage-read failure stays
+  `unconfigured` without writing anything (never overwrites an unread URL).
 
 ## 2. Static implementation points — current state (verified)
 
 | # | File | Symbol | Status |
 |---|------|--------|--------|
-| 1 | `src/api/apiClient.ts` | `BASE_URL`, `MEDIA_URL`, axios `baseURL` | Done: `let` live bindings seeded from env; `setApiServerUrl()` re-points bindings + axios defaults. `MEDIA_URL` follows the active server unless `EXPO_PUBLIC_MEDIA_URL` pins it. Readers must read at call time. |
+| 1 | `src/api/apiClient.ts` | `BASE_URL`, `MEDIA_URL`, axios `baseURL` | Done: `let` live bindings starting undefined (no env seed); `setApiServerUrl()` re-points bindings + axios defaults. `MEDIA_URL` always follows the active server. Readers must read at call time. |
 | 2 | `src/features/auth/utils/tokenManager.ts` | refresh | Done: reads `BASE_URL` at call time; session-generation guard discards stale-refresh writes after a switch. |
 | 3 | `src/features/playback/services/playerSetup.ts` | progress-sync URL | Done: config is built in `setupPlayer()`, which `ServerGuard` calls only after the server is known; `recreatePlayer()` (destroy + re-setup) re-points it on switch. |
 | 4 | `src/features/playback/utils/playbackHelpers.ts` | former `getPlaybackUrl()` | Done (removed): no such helper exists; playback holds the backend `streamUrl` directly. |
-| 5 | `src/features/song/utils/shareSong.ts` | `SHARE_LINK_BASE` | Partial by design: still the fixed `https://music-sonic.vercel.app` (`src/lib/shareLinkBase.ts`). This host is the universal-link identity and must match the intent filter; it is deliberately not the server URL. Song links carry external ids only. |
+| 5 | `src/features/song/utils/shareSong.ts` | `SHARE_LINK_BASE` | Partial by design: still the fixed `https://music-sonic.vercel.app` (`src/lib/shareLinkBase.ts`). This host is the universal-link identity and must match the intent filter; it is deliberately not the server URL. Song links carry external ids only. Shares send the link only via `shareLinkOnly()` (`src/lib/shareLink.ts`: Android `message`, iOS `url`, item title) so receiving apps render the preview card. |
 | 6 | `src/features/collections/hooks/useCollectionActions.tsx` | playlist share | Partial by design: same fixed base; the issuing server travels as `?issuer=<server URL>` on `/p/<shareId>` links. |
 | 7 | `src/features/collections/components/CollectionAlbumHeader.tsx` | share button | Done: delegates via the `onSharePress` prop; builds no links itself. |
 | 8 | `src/features/home/components/HorizontalSongCard.tsx` | album share link | Done: now builds on `SHARE_LINK_BASE` (`/collections/<id>?isRemote=true`); song rows go through `shareSong()`. (No longer `MEDIA_URL`.) |
@@ -46,9 +46,9 @@ its "build-time hardcoded" findings F2/F3 predate this migration).
 | 11 | `src/features/app-validations/services/versionService.ts` | `CONFIG_URL` | Not done (deployment-owned): GitHub Raw app-config URL unchanged. |
 | 12 | `app.json` | `updates.url`, `extra.eas.projectId` | Not done (deployment-owned): Expo update channel unchanged. |
 
-`EXPO_PUBLIC_MEDIA_URL` is unset in a typical local `.env`, so media follows
-the active server (row 1). If a future deployment splits web-share and API
-hosts, rows 5/9 are the coupling points.
+Media always follows the active server (row 1); there is no pinned-media
+env var. If a future deployment splits web-share and API hosts, rows 5/9
+are the coupling points.
 
 ## 3. Auth handling on server change — Done
 
@@ -123,8 +123,7 @@ None of these were exercised on a device for this status rewrite; boxes stay
 unchecked. Where unit tests pin the logic, that is noted — unit-green is not
 device proof.
 
-- [ ] Signed-in upgrade with no stored URL: `serverStore.doLoad()` adopts the baked `EXPO_PUBLIC_API_URL` once and persists it. (Needs an upgraded signed-in install to prove. Unverified on device.)
-- [ ] Fresh install with no refresh token: setup screen shows with the baked URL prefilled (`useServerSetup.ts`); nothing is persisted until the user presses Connect. (Unverified on device.)
+- [ ] Fresh install: setup screen shows with an empty server field (`useServerSetup.ts`); nothing is persisted until the user presses Connect. (Unverified on device.)
 - [ ] Invalid URL (typo, non-HTTP, timeout, non-Sonic host) is rejected before save. (Logic pinned by `serverConfig.test.ts` + `serverValidation.test.ts`; on-device timeout/reachability unverified.)
 - [ ] Server switch clears tokens, user, caches, queue, jobs, smart-queue, polling. (Sequence in `performServerSwitch()`; device ordering unverified.)
 - [ ] Playback stops on switch; no audio continues against the old server. (Unverified on device.)

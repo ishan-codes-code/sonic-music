@@ -11,8 +11,9 @@
 
 Expo + React Native self-hosted music streaming client. The backend URL is a runtime setting: stored
 on-device (AsyncStorage `@sonic_server_url`, owned by `src/features/server/`), validated via
-unauthenticated `GET /health`, and switchable from Settings. `EXPO_PUBLIC_API_URL` is only a build-time
-seed (adopted once on upgrade for signed-in installs); `EXPO_PUBLIC_MEDIA_URL` optionally pins a media host.
+unauthenticated `GET /health`, and switchable from Settings. There is no build-time server URL
+(the `EXPO_PUBLIC_API_URL`/`EXPO_PUBLIC_MEDIA_URL` seed was removed 2026-12-20): first launch goes
+to server setup with an empty field, and media always follows the active server.
 File-based routing (expo-router), one Axios client, Zustand for client state, React Query for server cache, `@rntp/player` v5 for native audio.
 
 ## Stack (verified in package.json / app.json)

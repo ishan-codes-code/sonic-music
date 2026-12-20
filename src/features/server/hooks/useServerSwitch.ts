@@ -18,7 +18,7 @@ export type ServerSwitchPhase =
   | 'switching';
 
 /**
- * Server-switch form state + the atomic session reset (ADR 0002).
+ * Server-switch form state + the sequenced, retry-safe reset (ADR 0002).
  *
  * Flow: validate format → reject same-URL → checkServerConnection() →
  * explicit confirm → reset everything old → setServer(new) → recreatePlayer().
@@ -106,7 +106,7 @@ export function useServerSwitch() {
     setFieldError(null);
 
     try {
-      // Shared atomic switch (ADR 0002): reset → setServer → recreatePlayer.
+      // Shared sequenced, retry-safe reset (ADR 0002): reset → setServer → recreatePlayer.
       await performServerSwitch(validatedUrl, {
         queryClient,
         stopPlayback: stop,

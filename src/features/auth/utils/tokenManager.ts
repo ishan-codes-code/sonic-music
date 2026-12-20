@@ -71,6 +71,12 @@ async function doRefresh(): Promise<string | null> {
       return null;
     }
 
+    if (!refreshUrl) {
+      // No server configured yet (e.g. first launch with leftover tokens):
+      // never send a refresh token to a URL-less endpoint.
+      return null;
+    }
+
     // Uses the captured URL (== current URL while fresh) so the token can
     // only ever be sent to the server that issued it — never to a newer
     // server.

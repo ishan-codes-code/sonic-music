@@ -16,9 +16,11 @@ import {
   onSessionInvalidated,
 } from "@/features/server/utils/sessionGeneration";
 
-export let BASE_URL: string | undefined = process.env.EXPO_PUBLIC_API_URL;
-export let MEDIA_URL: string | undefined =
-  process.env.EXPO_PUBLIC_MEDIA_URL || BASE_URL;
+// No build-time seed: both start undefined and are pointed at the stored
+// server by setApiServerUrl() once setup/boot resolves. MEDIA_URL always
+// follows the active server.
+export let BASE_URL: string | undefined = undefined;
+export let MEDIA_URL: string | undefined = undefined;
 
 // --------------------------------------------------------------------------
 // Axios instance
@@ -41,11 +43,7 @@ export const apiClient: AxiosInstance = axios.create({
 export function setApiServerUrl(serverUrl: string): void {
   BASE_URL = serverUrl;
   apiClient.defaults.baseURL = serverUrl;
-  // Preserve the original fallback rule: an explicit build-time media host
-  // stays pinned; otherwise media follows the active server.
-  if (!process.env.EXPO_PUBLIC_MEDIA_URL) {
-    MEDIA_URL = serverUrl;
-  }
+  MEDIA_URL = serverUrl;
 }
 
 import * as SecureStore from "expo-secure-store";

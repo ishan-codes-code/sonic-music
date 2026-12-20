@@ -67,7 +67,7 @@ export const ServerSetupScreen = () => {
               />
             </View>
             <Text className="font-display text-4xl text-foreground">
-              Sonic
+              Sonic Music
             </Text>
           </View>
 
@@ -76,7 +76,7 @@ export const ServerSetupScreen = () => {
             Connect your server
           </Text>
           <Text className="mb-7 text-[13px] font-heading leading-relaxed text-muted-foreground">
-            Sonic streams from your own server. Enter its address below to
+            Sonic Music streams from your own server. Enter its address below to
             connect — hosted, tunneled, or on your local network.
           </Text>
 

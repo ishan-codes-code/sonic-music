@@ -1,6 +1,6 @@
 # ADR 0001: Runtime-configurable backend URL
 
-- Status: accepted (2026-12-20; storage amended to AsyncStorage per the implementation note — QR input still outstanding)
+- Status: accepted (2026-12-20; storage amended to AsyncStorage per the implementation note — QR input still outstanding; build-time seed dropped 2026-12-20 — see Amendment)
 - Date: 2026-11-21
 
 ## Context and problem
@@ -47,6 +47,18 @@ SecureStore choice above and persists the URL in AsyncStorage (`@sonic_server_ur
 
 Accepted as amended (2026-12-20): the storage choice is AsyncStorage per the justification
 above. QR input remains the outstanding piece of the original decision.
+
+## Amendment (2026-12-20): build-time seed dropped
+
+The boot fallback in the Decision above ("fall back to the baked
+`EXPO_PUBLIC_API_URL` once, then persist it") is obsolete and removed. The
+old hosted database was wiped, so there are no signed-in upgrade installs to
+migrate. `BAKED_SERVER_URL` and both env reads (`EXPO_PUBLIC_API_URL`,
+`EXPO_PUBLIC_MEDIA_URL`) are deleted: `BASE_URL`/`MEDIA_URL` start undefined
+until the stored server URL is applied by `setApiServerUrl()`, `MEDIA_URL`
+always follows the active server, and first launch goes to server setup with
+an empty field. The rest of the decision (one runtime module, on-device
+storage, `/health` validation before saving) is unchanged.
 
 ## Consequences
 

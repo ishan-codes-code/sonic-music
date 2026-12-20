@@ -69,7 +69,7 @@ export const LoginScreen = () => {
 
           <AuthHeader
             title="Welcome back"
-            subtitle="Sign in to continue your sonic journey."
+            subtitle="Sign in to continue your Sonic Music journey."
             image="login"
           />
 

@@ -2,10 +2,7 @@ import { create } from 'zustand';
 import { setApiServerUrl } from '@/api/apiClient';
 import { clearPendingAdminToken } from '@/features/auth/utils/pendingAdminToken';
 import { tokenStorage } from '@/features/auth/utils/tokenStorage';
-import {
-  BAKED_SERVER_URL,
-  normalizeServerUrl,
-} from '../utils/serverConfig';
+import { normalizeServerUrl } from '../utils/serverConfig';
 import {
   clearStoredServerUrl,
   getStoredServerUrl,
@@ -41,7 +38,7 @@ interface ServerState {
    */
   setupRequestId: number;
 
-  /** Boot-time load: stored URL → migration → unconfigured. Idempotent. */
+  /** Boot-time load: stored URL → configured, else unconfigured. Idempotent. */
   loadServer: () => Promise<void>;
   /** Persist + apply a validated server URL (post-validation only). */
   setServer: (
@@ -71,9 +68,8 @@ async function doLoad(): Promise<void> {
   try {
     stored = await getStoredServerUrl();
   } catch {
-    // Storage is unreadable: the stored URL may still exist, so never run the
-    // migration below — persisting the baked URL now could overwrite the
-    // user's real server. Stay unconfigured without writing anything.
+    // Storage is unreadable: stay unconfigured without writing anything.
+    // The user's real server may still exist, so never overwrite storage here.
     set({ serverUrl: null, status: 'unconfigured' });
     return;
   }
@@ -83,23 +79,8 @@ async function doLoad(): Promise<void> {
     return;
   }
 
-  // Migration: an install that is already signed in was working against the
-  // baked URL, so adopt it once instead of forcing setup on upgrade.
-  const baked = BAKED_SERVER_URL
-    ? normalizeServerUrl(BAKED_SERVER_URL)
-    : null;
-  if (baked) {
-    const refreshToken = await tokenStorage
-      .getRefreshToken()
-      .catch(() => null);
-    if (refreshToken) {
-      await setStoredServerUrl(baked).catch(() => {});
-      setApiServerUrl(baked);
-      set({ serverUrl: baked, status: 'configured' });
-      return;
-    }
-  }
-
+  // No stored URL (first launch): unconfigured — the setup screen starts
+  // with an empty field and the user enters the server address.
   set({ serverUrl: null, status: 'unconfigured' });
 }
 
@@ -131,10 +112,9 @@ export const useServerStore = create<ServerState>((set) => ({
       // First-time setup: any stored tokens predate this server — they linger
       // from a previous install/session whose server record is gone — so drop
       // them before applying the new server instead of letting the boot auth
-      // check offer them to a stranger. The upgrade migration never passes
-      // through here (doLoad persists directly), and switches arrive already
-      // configured after performServerSwitch cleared the old session, so
-      // valid credentials are never cleared by this branch.
+      // check offer them to a stranger. Switches arrive already configured
+      // after performServerSwitch cleared the old session, so valid
+      // credentials are never cleared by this branch.
       await tokenStorage.clearTokens();
       // Lazy import: the server store already sits below apiClient, so a
       // static authStore import would risk a cycle (authApi -> apiClient).

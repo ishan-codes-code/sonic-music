@@ -50,7 +50,7 @@ export const MaintenanceScreen = () => {
           <Text
             className="text-4xl text-white font-display mb-10"
           >
-            Sonic
+            Sonic Music
           </Text>
 
           {/* Icon */}
