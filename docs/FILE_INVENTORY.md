@@ -1,4 +1,4 @@
-# Sonic Jam — Source File Inventory (Baseline)
+# Sonic Music — Source File Inventory (Baseline)
 
 > Baseline commit `2486b5c` (`2486b5cfc679f2984251c9ac60e9a10163864b02`, 2026-12-12) — the parent of
 > the commit that re-baselined. Counts generated with `wc -l` on that tree.
@@ -880,6 +880,9 @@
 > stale `playing`/`loading` stay `pending` (util 51→61, test 109→137,
 > 6 tests). Suites 903 green. Working tree: **386 files, 57,141 lines**.
 > Re-baseline on commit.
+> Docs refresh (2026-12-20, branch `docs/readme-refresh`): docs-only, no `src/` changes.
+> Working tree re-verified (`find src -type f` + `wc -l`): **386 files, 57,141 lines**.
+> Baseline hash above unchanged (not re-baselined).
 
 ## `src/api` — 3 files, 734 lines
 

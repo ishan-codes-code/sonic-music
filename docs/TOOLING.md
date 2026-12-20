@@ -3,9 +3,11 @@
 Date: 2026-11-21. Method: inspected `package.json`, ran the failing scripts, ran `tsc` and lint.
 No tooling files were changed (see §5 for the proposed fix awaiting owner approval).
 
+**Status: F1 resolved 2026-12-20** (broken npm scripts removed; see §6). Findings below kept as history.
+
 ## 1. Findings
 
-### F1. Seven npm scripts are broken by a missing `scripts/` directory — confirmed
+### F1. Seven npm scripts are broken by a missing `scripts/` directory — confirmed (resolved 2026-12-20)
 
 - `scripts/` does not exist (verified with `ls`).
 - These scripts all fail with `Error: Cannot find module '.../scripts/generate-project-docs.js'`
@@ -33,7 +35,7 @@ No tooling files were changed (see §5 for the proposed fix awaiting owner appro
   `playback/components/`), `react/no-unescaped-entities` (quotes/apostrophes in JSX text), and one
   `import/export` error (`Multiple exports of name 'FeedSection'` in `src/features/home/index.ts`).
 - 20 files carry errors; warnings are dominated by `@typescript-eslint/no-unused-vars`.
-- Note: `npm run lint` never reaches ESLint (F1) — invoke `npx expo lint` directly until fixed.
+- Note: `npm run lint` never reaches ESLint (F1) — invoke `npx expo lint` directly until fixed. (Fixed 2026-12-20: `prelint` removed.)
 
 ### F5. Environment notes — confirmed
 
@@ -49,10 +51,10 @@ No tooling files were changed (see §5 for the proposed fix awaiting owner appro
 | `npx tsc --noEmit` | Works, clean baseline |
 | `npx expo lint` | Works, red baseline (26E/105W) |
 | `npx expo start`, `npx expo run:android/ios` | Presumed working (bypass broken pre-hooks); NOT executed in this investigation |
-| `npm start`, `npm run android/ios/web/lint` | BROKEN via pre-hooks (F1) |
+| `npm start`, `npm run android/ios/web/lint` | BROKEN via pre-hooks (F1) — fixed 2026-12-20 (pre-hooks removed) |
 | `npm install` | Works; `postinstall` prints noise (F2) |
 
-## 3. Proposed fix (needs project-owner approval — NOT applied)
+## 3. Proposed fix (needs project-owner approval — NOT applied at the time; applied 2026-12-20 except items 3–4, see §6)
 
 Per the task boundaries ("do not silently change tooling"), `package.json` was left untouched.
 Recommended minimal correction:
@@ -69,3 +71,20 @@ Options: (a) fix the 26 errors incrementally (display names, entity escapes, the
 double-export) and ratchet warnings down; (b) relax specific rules in `eslint.config.js` with a
 recorded reason. Do NOT bulk-fix 105 warnings without approval, and do NOT weaken rules silently —
 either choice changes the verification baseline every agent relies on.
+
+## 6. Resolution (2026-12-20)
+
+Applied on branch `chore/npm-scripts-cleanup` (§3 items 1–2 only):
+
+- Removed from `package.json`: `docs:generate`, `docs:watch`, `prestart`, `preandroid`,
+  `preios`, `preweb`, `prelint`, `reset-project`. Kept: `start`, `android`, `ios`, `web`,
+  `lint`, and `postinstall: patch-package` (with its devDependency) — §3 item 3 was
+  deliberately not taken; `patch-package` still exits 0 with no `patches/` (F2).
+  §3 item 4 (`typecheck` script) was not added. Dependencies/versions untouched;
+  `package-lock.json` needs no sync (it does not record scripts).
+- Repo-wide grep found no live dependents (no `.github/`, empty `.husky/`, no
+  lint-staged/husky config, no EAS hooks) — only prose mentions, updated in
+  `README.md`, `AGENTS.md`, `docs/TASK_PROTOCOL.md`, `docs/ARCHITECTURE.md`.
+  `docs/ARCHITECTURE_AUDIT.md` keeps its dated finding as history.
+- F1 is closed: `npm start` / `npm run android|ios|web|lint` reach their commands
+  again. F4 lint debt (26E/105W at investigation time) remains open (§4).

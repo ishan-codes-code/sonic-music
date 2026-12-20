@@ -21,7 +21,7 @@ Files:
 
 Global rules (all backend calls, confirmed in `src/api/apiClient.ts` + `src/api/requestPolicy.ts`):
 
-- Base URL is build-time `EXPO_PUBLIC_API_URL` (see `docs/SELF_HOST_IMPACT.md` for the runtime-URL plan).
+- Base URL is runtime-configurable: persisted on-device, validated via `/health` before saving, and switchable in Settings. `EXPO_PUBLIC_API_URL` is only a build-time seed adopted once on upgrade (see `docs/SELF_HOST_IMPACT.md`).
 - Every request carries `x-device-id` (SecureStore `sonic_device_id`) and, when a token is stored,
   `Authorization: Bearer <accessToken>`. Timeout is 300s.
 - Errors: message lives in `response.data.message` (string or string array; first element wins) or

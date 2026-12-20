@@ -1,6 +1,6 @@
 # ADR 0001: Runtime-configurable backend URL
 
-- Status: proposed
+- Status: accepted (2026-12-20; storage amended to AsyncStorage per the implementation note — QR input still outstanding)
 - Date: 2026-11-21
 
 ## Context and problem
@@ -15,8 +15,9 @@ server-URL consumer would need its own migration path.
 
 Introduce ONE runtime server module as the single source of truth for the active backend URL:
 
-- The URL is stored in SecureStore (new key beside the token keys), set via manual input or QR
-  scan, and validated against `/health` (see `docs/contracts/server-health.md`) before saving.
+- The URL is stored on-device (AsyncStorage key `@sonic_server_url` — amended from SecureStore,
+  see below), set via manual input (QR scan not implemented), and validated against `/health`
+  (see `docs/contracts/server-health.md`) before saving.
 - On boot with no stored URL, fall back to the baked `EXPO_PUBLIC_API_URL` once, then persist it —
   existing installs and the current hosted backend keep working unchanged.
 - All 12 touchpoints read from this module; no new `BASE_URL`/`MEDIA_URL` imports are allowed
@@ -29,7 +30,7 @@ Introduce ONE runtime server module as the single source of truth for the active
 2. Store the URL in AsyncStorage. Rejected: SecureStore is already the storage boundary for
    session-adjacent secrets, and server identity gates auth behavior.
 3. Let each consumer (Axios, player, sharing) manage its own URL. Rejected: guarantees drift;
-   server switching must be atomic (see ADR 0002).
+   server switching must be one sequenced reset (see ADR 0002).
 
 ## Implementation note (2026-11-21, first-launch setup)
 
@@ -44,12 +45,12 @@ SecureStore choice above and persists the URL in AsyncStorage (`@sonic_server_ur
 - No new dependency: `@react-native-async-storage/async-storage` is already installed and
   used for search history, recent songs, and config caching.
 
-If this ADR is accepted as-written, either amend the storage choice to AsyncStorage or
-migrate the key to SecureStore with the justification above recorded.
+Accepted as amended (2026-12-20): the storage choice is AsyncStorage per the justification
+above. QR input remains the outstanding piece of the original decision.
 
 ## Consequences
 
-- Positive: one migration point, one validation path, atomic server switching.
+- Positive: one migration point, one validation path, sequenced retry-safe server switching.
 - Negative: requires touching the native progress-sync URL, whose update API in `@rntp/player`
   is unverified (see ADR 0003); QR scanning needs a new camera/permission dependency.
 - If accepted, `docs/SELF_HOST_IMPACT.md` §2 becomes the implementation checklist.

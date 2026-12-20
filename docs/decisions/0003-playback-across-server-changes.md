@@ -1,6 +1,6 @@
 # ADR 0003: Playback behavior across server changes
 
-- Status: proposed
+- Status: accepted (2026-12-20)
 - Date: 2026-11-21
 
 ## Context and problem

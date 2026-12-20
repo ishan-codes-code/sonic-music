@@ -11,6 +11,6 @@ pointer to its replacement.
 
 | ADR | Title | Status |
 |-----|-------|--------|
-| [0001](0001-runtime-backend-url.md) | Runtime-configurable backend URL | proposed |
-| [0002](0002-server-switching-session-handling.md) | Server switching and session handling | proposed |
-| [0003](0003-playback-across-server-changes.md) | Playback behavior across server changes | proposed |
+| [0001](0001-runtime-backend-url.md) | Runtime-configurable backend URL | accepted |
+| [0002](0002-server-switching-session-handling.md) | Server switching and session handling | accepted |
+| [0003](0003-playback-across-server-changes.md) | Playback behavior across server changes | accepted |

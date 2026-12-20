@@ -1,4 +1,4 @@
-# Sonic Jam — Architecture & Codebase Audit
+# Sonic Music — Architecture & Codebase Audit
 
 - Date: 2026-11-21. Method: read-only source audit. No files modified during investigation.
 - Labels: **[Verified]** = read in source. **[Assumption]** = inferred, not proven. **[Recommendation]** = suggested next step.
@@ -7,13 +7,13 @@
 
 ## 1. Executive overview
 
-Sonic Jam is an Expo + React Native music app: authenticated accounts against a custom backend,
+Sonic Music is an Expo + React Native music app: authenticated accounts against a custom backend,
 iTunes/RSS discovery, backend-mediated playback with async job fallback, playlists, history, and recommendations.
 
 Findings that shape everything else:
 
 - **F1. Real stack differs from docs. [Verified]** `package.json` shows Expo 54, React 19, RN 0.81,
-  `expo-router`, `@rntp/player`, Axios, Zustand, React Query. `PR_DESCRIPTION.md` instead describes
+  `expo-router`, `@rntp/player`, Axios, Zustand, React Query. `PR_DESCRIPTION.md` (deleted 2026-12-20) instead described
   `src/store`, `src/player`, `expo-audio`, Explore/YouTube flows that do not exist in `src/`.
   Evidence: `package.json`, `PR_DESCRIPTION.md`, `src/` listing.
   Why it matters: agents following that doc will edit nonexistent paths. **[Recommendation]** Treat it as stale.
@@ -269,8 +269,9 @@ Full checklist lives in `docs/SELF_HOST_IMPACT.md`. Key points:
   `Linking.openURL` without validation. **[Recommendation]** Pin host, enforce HTTPS, consider signing.
 - **R16. OTA progress leak. [Verified]** Fake-progress `setInterval` in `OTAUpdateScreen.tsx` is cleared only after
   fetch; unmount mid-fetch leaks the timer. Minor.
-- **R17. Stale docs + missing scripts. [Verified]** `PR_DESCRIPTION.md` describes a dead architecture; `README.md`
-  is the Expo template; `docs/` + `scripts/` referenced by `package.json` do not exist (until this audit added `docs/`).
+- **R17. Stale docs + missing scripts. [Verified]** `PR_DESCRIPTION.md` described a dead architecture
+  (deleted 2026-12-20); `README.md` was the Expo template (replaced 2026-12-20); `docs/` + `scripts/`
+  referenced by `package.json` do not exist (until this audit added `docs/`).
 
 ## 9. Conventions worth preserving
 

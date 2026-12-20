@@ -1,6 +1,6 @@
 # ADR 0002: Server switching and session handling
 
-- Status: proposed
+- Status: accepted (2026-12-20)
 - Date: 2026-11-21
 
 ## Context and problem
@@ -12,7 +12,11 @@ clear React Query or playback-side state (audit R9).
 
 ## Decision
 
-Server switching performs an atomic session reset, reusing the logout path:
+Server switching performs a sequenced session reset, reusing the logout path.
+Retry-safe (every step is idempotent), but not rollback-atomic: steps run in
+order and late steps follow the token/cache clearing, so a failure in a late
+step can leave a partial-reset state — signed out, possibly still on the old
+URL — which a retry finishes:
 
 1. Stop playback via the same path `AuthGuard` uses (`stop()` in `src/app/_layout.tsx`).
 2. Clear tokens + user (`tokenStorage.clearTokens()`, `resetAuth()` or equivalent).
@@ -62,3 +66,8 @@ route `/settings/server`), following the decision's 5 steps with two refinements
 - The UI warns (sign-out + playback stop) on-screen and requires explicit confirmation
   after successful validation; validation failure, cancel, and same-URL input perform
   no reset. `AuthGuard` routes to `/login` on the resulting unauthenticated status.
+
+Update (2026-12-20): logout now clears the React Query cache too — `AuthGuard`'s
+unauthenticated effect calls `queryClient.clear()` (plus persisted home sections and
+search recents), so the logout cache leak noted above is closed. Switch and logout
+still clear through their own paths; no shared `clearSessionCaches()` helper exists.
