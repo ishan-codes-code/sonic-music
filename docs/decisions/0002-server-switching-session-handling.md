@@ -12,7 +12,11 @@ clear React Query or playback-side state (audit R9).
 
 ## Decision
 
-Server switching performs an atomic session reset, reusing the logout path:
+Server switching performs a sequenced session reset, reusing the logout path.
+Retry-safe (every step is idempotent), but not rollback-atomic: steps run in
+order and late steps follow the token/cache clearing, so a failure in a late
+step can leave a partial-reset state — signed out, possibly still on the old
+URL — which a retry finishes:
 
 1. Stop playback via the same path `AuthGuard` uses (`stop()` in `src/app/_layout.tsx`).
 2. Clear tokens + user (`tokenStorage.clearTokens()`, `resetAuth()` or equivalent).

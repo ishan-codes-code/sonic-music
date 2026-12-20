@@ -3,8 +3,9 @@
 Rewritten 2026-12-20 from the current source (`src/features/server/`,
 `src/api/apiClient.ts`, `src/app/_layout.tsx`). The runtime-server migration
 is **implemented**: persisted server URL, `/health` validation, first-launch
-setup screen + backend setup wizard, atomic server switching, and admin
-screens. Remaining gaps: QR server entry (not built), and deployment-owned
+setup screen + backend setup wizard, sequenced retry-safe server switching
+(every step idempotent; a late-step failure can leave a partial-reset state —
+see §3), and admin screens. Remaining gaps: QR server entry (not built), and deployment-owned
 hosts that stay fixed by design (share/universal-link host, version-config
 URL, Expo updates URL — see §2 rows 5, 9, 11, 12).
 
@@ -57,6 +58,12 @@ hosts, rows 5/9 are the coupling points.
   then clears both tokens + user via the same `tokenStorage.clearTokens()` +
   `resetAuth()` sequence as the 401 interceptor. No best-effort server logout
   call, so a dead old server cannot stall the switch.
+  Sequenced, not rollback-atomic: steps run in order with no undo (tokens/cache
+  cleared at steps 1–5, new URL persisted only at step 6), so a failure in a
+  late step (e.g. `clearTokens()` or `setServer()`) can leave a partial-reset
+  state — signed out, possibly still on the old URL. Every step is idempotent,
+  so retrying the switch finishes it. Validation failure or cancel never
+  starts the reset.
 - Done: `/health` validation client (`src/features/server/api/serverValidation.ts`):
   plain `fetch` bypassing the shared `apiClient` (no interceptors, no token
   refresh, no global toasts → no double-toast), 15 s timeout, Sonic identity
@@ -116,7 +123,8 @@ None of these were exercised on a device for this status rewrite; boxes stay
 unchecked. Where unit tests pin the logic, that is noted — unit-green is not
 device proof.
 
-- [ ] Fresh install with no stored URL falls back to baked URL once, then persists. (Code path in `serverStore.doLoad()`; needs an upgraded signed-in install to prove. Unverified on device.)
+- [ ] Signed-in upgrade with no stored URL: `serverStore.doLoad()` adopts the baked `EXPO_PUBLIC_API_URL` once and persists it. (Needs an upgraded signed-in install to prove. Unverified on device.)
+- [ ] Fresh install with no refresh token: setup screen shows with the baked URL prefilled (`useServerSetup.ts`); nothing is persisted until the user presses Connect. (Unverified on device.)
 - [ ] Invalid URL (typo, non-HTTP, timeout, non-Sonic host) is rejected before save. (Logic pinned by `serverConfig.test.ts` + `serverValidation.test.ts`; on-device timeout/reachability unverified.)
 - [ ] Server switch clears tokens, user, caches, queue, jobs, smart-queue, polling. (Sequence in `performServerSwitch()`; device ordering unverified.)
 - [ ] Playback stops on switch; no audio continues against the old server. (Unverified on device.)

@@ -46,8 +46,11 @@ before saving with an unauthenticated `GET /health` request (plain `fetch`,
 [docs/contracts/server-health.md](docs/contracts/server-health.md)).
 
 - **First launch** (no stored URL): the server-setup screen takes over.
-  Enter the server address (scheme required, e.g.
-  `https://sonic.example.com` or `http://192.168.1.10:3000`). If the backend
+  Enter the server address (scheme required), e.g.
+  `https://sonic.example.com`. Use HTTPS: `http://` sends passwords and
+  tokens unencrypted (Android cleartext traffic is enabled in `app.json`),
+  so only use an `http://` address (e.g. `http://192.168.1.10:3000`) on a
+  trusted LAN. If the backend
   reports `setupRequired`, the app routes into the first-launch setup
   wizard instead of login ([docs/contracts/backend-setup.md](docs/contracts/backend-setup.md)):
   it collects the one-time setup token printed by the backend installer
@@ -57,10 +60,12 @@ before saving with an unauthenticated `GET /health` request (plain `fetch`,
 - **Upgrades**: an install that is already signed in adopts the build-time
   `EXPO_PUBLIC_API_URL` once and persists it, so existing users keep working.
 - **Switching servers**: Settings → Server validates the new address, then
-  performs an atomic reset — playback stops, tokens/user, query cache,
-  queue, jobs, radio state, and polling are cleared together — persists the
-  new URL, re-points the native player, and routes to login. Nothing is
-  reset if validation fails or the switch is cancelled.
+  performs a sequenced reset (retry-safe: every step is idempotent; if a late
+  step fails the switch can stop mid-reset — signed out, possibly still on
+  the old URL — and retrying finishes it) — playback stops, tokens/user,
+  query cache, queue, jobs, radio state, and polling are cleared together —
+  persists the new URL, re-points the native player, and routes to login.
+  Nothing is reset if validation fails or the switch is cancelled.
 - **Admin**: signed-in admins get song, storage, and user management
   screens (`/admin-songs`, `/admin-storage`, `/admin-users`).
 

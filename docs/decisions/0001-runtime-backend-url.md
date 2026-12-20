@@ -30,7 +30,7 @@ Introduce ONE runtime server module as the single source of truth for the active
 2. Store the URL in AsyncStorage. Rejected: SecureStore is already the storage boundary for
    session-adjacent secrets, and server identity gates auth behavior.
 3. Let each consumer (Axios, player, sharing) manage its own URL. Rejected: guarantees drift;
-   server switching must be atomic (see ADR 0002).
+   server switching must be one sequenced reset (see ADR 0002).
 
 ## Implementation note (2026-11-21, first-launch setup)
 
@@ -50,7 +50,7 @@ above. QR input remains the outstanding piece of the original decision.
 
 ## Consequences
 
-- Positive: one migration point, one validation path, atomic server switching.
+- Positive: one migration point, one validation path, sequenced retry-safe server switching.
 - Negative: requires touching the native progress-sync URL, whose update API in `@rntp/player`
   is unverified (see ADR 0003); QR scanning needs a new camera/permission dependency.
 - If accepted, `docs/SELF_HOST_IMPACT.md` §2 becomes the implementation checklist.
