@@ -106,15 +106,17 @@ export const HistorySongCard = React.memo((props: HistorySongCardProps) => {
   const handleOpenOptions = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
 
-    // ListeningEvent → backend song (shares its youtubeId); search row →
-    // video id for ytm rows, iTunes track id otherwise. No usable external
-    // id → no Share action.
+    // ListeningEvent → backend song (shares its youtubeId; HistorySong
+    // carries no iTunes id to add as preview-only `it`); search row → video
+    // id for ytm rows, iTunes track id otherwise (a single identity today —
+    // `song.id` is never passed as both). No usable external id → no Share.
     const shareTarget = event
       ? pickShareIdentity({ youtubeId: event.song.youtubeId })
       : song
-        ? (song.source === 'ytm'
-          ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
-          : pickShareIdentity({ externalId: song.id }))
+        ? pickShareIdentity({
+            youtubeId: song.source === 'ytm' ? song.youtubeId ?? song.id : song.youtubeId,
+            externalId: song.source === 'ytm' ? undefined : song.id,
+          })
         : null;
     const shareTitle = event ? event.song.trackName : song?.title ?? "";
 

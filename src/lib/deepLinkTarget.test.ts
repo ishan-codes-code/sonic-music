@@ -66,6 +66,50 @@ describe('extractDeepLinkTarget', () => {
     );
   });
 
+  test('ytm song links keep a valid preview-only &it= param', () => {
+    assert.equal(
+      extractDeepLinkTarget('/song/dQw4w9WgXcQ?source=ytm&it=1440833098'),
+      '/song/dQw4w9WgXcQ?source=ytm&it=1440833098',
+    );
+    assert.equal(
+      extractDeepLinkTarget(
+        'https://music-sonic.vercel.app/song/dQw4w9WgXcQ?source=ytm&it=1440833098',
+      ),
+      '/song/dQw4w9WgXcQ?source=ytm&it=1440833098',
+    );
+    assert.equal(
+      extractDeepLinkTarget('sonic://song/dQw4w9WgXcQ?source=ytm&it=1440833098'),
+      '/song/dQw4w9WgXcQ?source=ytm&it=1440833098',
+    );
+  });
+
+  test('ytm song links without &it= and itunes-only links parse as before', () => {
+    assert.equal(
+      extractDeepLinkTarget('/song/dQw4w9WgXcQ?source=ytm'),
+      '/song/dQw4w9WgXcQ?source=ytm',
+    );
+    assert.equal(
+      extractDeepLinkTarget('/song/1440833098?source=itunes'),
+      '/song/1440833098?source=itunes',
+    );
+  });
+
+  test('malformed &it= is dropped and the song link stays valid', () => {
+    for (const href of [
+      '/song/dQw4w9WgXcQ?source=ytm&it=abc',
+      '/song/dQw4w9WgXcQ?source=ytm&it=123abc',
+      '/song/dQw4w9WgXcQ?source=ytm&it=',
+      '/song/dQw4w9WgXcQ?it=abc&source=ytm',
+      'https://music-sonic.vercel.app/song/dQw4w9WgXcQ?source=ytm&it=dQw4w9WgXcQ',
+    ]) {
+      assert.equal(
+        extractDeepLinkTarget(href),
+        '/song/dQw4w9WgXcQ?source=ytm',
+        href,
+      );
+    }
+  });
+
   test('remote album links map to /collections/<id> with the query preserved', () => {
     assert.equal(
       extractDeepLinkTarget(

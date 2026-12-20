@@ -67,8 +67,14 @@ const ArtistSongRow = React.memo(({ song, onPress, onPlayNext, onAddToQueue }: A
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
 
-        // Top songs are always iTunes rows, identified by external track id.
-        const shareTarget = pickShareIdentity({ externalId: song.id });
+        // Top songs are iTunes rows, identified by external track id; a
+        // youtubeId joins only if a producer resolved one (the picker then
+        // shares source=ytm with the preview-only `it`). Today these rows
+        // carry no youtubeId, so they share plain source=itunes links.
+        const shareTarget = pickShareIdentity({
+            youtubeId: song.youtubeId,
+            externalId: song.id,
+        });
 
         const currentActions = [
             {

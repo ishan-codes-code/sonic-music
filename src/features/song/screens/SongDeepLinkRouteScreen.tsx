@@ -100,7 +100,7 @@ function itunesToCleanResult(item: ItunesLookupResult) {
  * toast or navigate.
  *
  * Examples:
- *   sonic://song/dQw4w9WgXcQ?source=ytm
+ *   sonic://song/dQw4w9WgXcQ?source=ytm&it=1440833098 (`it` is preview-only, ignored here)
  *   https://music-sonic.vercel.app/song/1440833098?source=itunes
  */
 export default function SongDeepLinkRoute() {

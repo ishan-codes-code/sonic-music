@@ -82,11 +82,16 @@ const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue
             ];
         }
 
-        // Songs — full set of actions. YTM rows share their video id;
-        // no usable external id → no Share action.
-        const shareTarget = song.source === 'ytm'
-            ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
-            : pickShareIdentity({ externalId: song.id });
+        // Songs — full set of actions. YTM rows share their video id (their
+        // `song.id` is that video id, never an iTunes id); other rows share
+        // their iTunes track id and carry a youtubeId only if a producer
+        // resolved one. Cleaned rows hold a single identity today, so the
+        // preview-only `it` appears only if a row ever holds both.
+        // No usable external id → no Share action.
+        const shareTarget = pickShareIdentity({
+            youtubeId: song.source === 'ytm' ? song.youtubeId ?? song.id : song.youtubeId,
+            externalId: song.source === 'ytm' ? undefined : song.id,
+        });
         return [
             {
                 label: 'Play',

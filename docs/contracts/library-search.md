@@ -69,7 +69,10 @@ All backend endpoints require Bearer auth.
   AsyncStorage, default OFF), or as an automatic fallback when the iTunes search returns nothing or
   fails with a non-abort error (`searchWithFallback` in `search/utils/`; aborts propagate and never
   fall back). Fallback rows carry `source: 'ytm'` like forced ones, so play payloads, the
-  queue card marker, and Share treat both identically (ytm rows share `source=ytm` links).
+  queue card marker, and Share treat both identically (ytm rows share `source=ytm` links,
+  with a preview-only `&it=<itunesId>` added only when the sharing row already holds a
+  valid iTunes id alongside the video id; the receiver resolves by the video id and
+  ignores `it`).
 - Also resolves shared YouTube Music links: `SongDeepLinkRouteScreen` queries `q=<videoId>`
   and plays the exact `youtubeId` match (`source=ytm` receiver path). Whether the backend
   matches a bare video id this way is assumed, not verified.

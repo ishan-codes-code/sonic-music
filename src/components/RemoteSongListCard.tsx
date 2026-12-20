@@ -97,10 +97,16 @@ const SongListCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, menu
     const handleOpenOptions = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
 
-        // YTM rows identify by video id (song.id mirrors youtubeId there).
-        const shareTarget = song.source === 'ytm'
-            ? pickShareIdentity({ youtubeId: song.youtubeId ?? song.id })
-            : pickShareIdentity({ externalId: song.id });
+        // YTM rows identify by video id (song.id mirrors youtubeId there, so
+        // it is never an iTunes id); other rows identify by their iTunes
+        // track id (`song.id`) and carry a youtubeId only if a producer
+        // resolved one. Cleaned rows hold a single identity today, so at
+        // most one field is set — the picker adds preview-only `it` only
+        // when a row ever holds both. No lookup, no invented ids.
+        const shareTarget = pickShareIdentity({
+            youtubeId: song.source === 'ytm' ? song.youtubeId ?? song.id : song.youtubeId,
+            externalId: song.source === 'ytm' ? undefined : song.id,
+        });
 
         // Built at open time so rows never create drawer JSX on render.
         const currentActions = !onPressRef.current ? [] : [

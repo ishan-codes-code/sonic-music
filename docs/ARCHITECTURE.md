@@ -1098,6 +1098,17 @@
   `BASE_URL`/`MEDIA_URL` start undefined, media always follows the active
   server, first-launch setup field empty). Working tree: **388 files,
   57,244 lines**. Re-baseline on commit.
+- Share-itunes-id (feat/share-itunes-id, on `2d0bee9`): behavior-only
+  edits, no files added/moved — ytm song share links carry a valid iTunes
+  id as preview-only `&it=` when the row already holds both ids (the
+  YouTube id stays the identity; the app ignores `it` and malformed
+  values are dropped at deep-link capture); `shareLink` 75→107 (+test
+  138→190, 15 tests), `shareSong` 35→38, `deepLinkTarget` 108→128 (+test
+  149→193, 16 tests); PlayerScreen + collection `SongListCard` already
+  pass both fields, the Cleaned/History/Artist song rows now pass both
+  source-aware but hold a single identity today (no lookups, no invented
+  ids). Suites 916 green, `tsc --noEmit` clean. Working tree: **388
+  files, 57,414 lines**. Re-baseline on commit.
 - Scope note: `node_modules/`, `.git/`, `.expo/` are excluded. `.env` is local and gitignored (1 line).
 - Companion docs: `AGENTS.md`, `docs/ARCHITECTURE_AUDIT.md`, `docs/SELF_HOST_IMPACT.md`, `docs/contracts/`, `docs/decisions/`.
 
@@ -1424,7 +1435,7 @@ layout constants (import-free leaf).
 | Class merging | `src/lib/utils.ts` | `cn()`; use everywhere instead of manual joins |
 | Share-link host | `src/lib/shareLinkBase.ts` | `SHARE_LINK_BASE`; neutral home (song + playlist links build on it, neither feature owns it) |
 | Link-only share payload | `src/lib/shareLink.ts` | `shareLinkOnly()`; Android `message` + title, iOS `url` + title (never both); title is the item's name |
-| Deep-link target | `src/lib/deepLinkTarget.ts` | Pending `/p/<id>` + `/song/<id>` target: `+native-intent` records, AuthGuard consumes; neutral home so neither route nor guard layer owns it |
+| Deep-link target | `src/lib/deepLinkTarget.ts` | Pending `/p/<id>` + `/song/<id>` target: `+native-intent` records, AuthGuard consumes; neutral home so neither route nor guard layer owns it; a malformed preview-only song `it` param is dropped at capture (valid `it` is ignored by the resolver) |
 | Global styles | `src/global.css` | NativeWind entry; keep minimal |
 | Toast access | `src/features/Toast/` | `useToast()` in React, `toastImperative` outside React |
 | Bottom sheet | `src/features/drawer/` | `useBottomSheet().open(node, snapPoints)` |
@@ -1436,17 +1447,17 @@ layout constants (import-free leaf).
 |------|------:|------:|
 | `src/api` | 3 | 732 |
 | `src/app` | 29 | 1,255 |
-| `src/components` | 24 | 2,665 |
+| `src/components` | 24 | 2,671 |
 | `src/features/Toast` | 3 | 318 |
 | `src/features/about` | 2 | 142 |
 | `src/features/app-validations` | 7 | 1,062 |
-| `src/features/artist` | 14 | 1,917 |
+| `src/features/artist` | 14 | 1,923 |
 | `src/features/artwork-colors` | 3 | 243 |
 | `src/features/auth` | 21 | 2,061 |
 | `src/features/collections` | 15 | 2,604 |
 | `src/features/drawer` | 5 | 321 |
-| `src/features/history` | 5 | 505 |
-| `src/features/home` | 17 | 1,910 |
+| `src/features/history` | 5 | 507 |
+| `src/features/home` | 17 | 1,915 |
 | `src/features/library` | 30 | 2,792 |
 | `src/features/lyrics` | 20 | 1,513 |
 | `src/features/miniplayer` | 3 | 713 |
@@ -1456,10 +1467,10 @@ layout constants (import-free leaf).
 | `src/features/search` | 33 | 2,616 |
 | `src/features/server` | 40 | 13,340 |
 | `src/features/settings` | 5 | 487 |
-| `src/features/song` | 4 | 532 |
-| `src/lib` | 9 | 639 |
+| `src/features/song` | 4 | 619 |
+| `src/lib` | 9 | 703 |
 | `src/global.css` | 1 | 59 |
-| **Total** | **388** | **57,244** |
+| **Total** | **388** | **57,414** |
 
 Largest files (watch for growth): `server/utils/setupNavigation.test.ts` (1,472),
 `playback/services/playlistPendingService.test.ts` (1,372),
