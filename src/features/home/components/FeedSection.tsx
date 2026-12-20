@@ -4,8 +4,9 @@ import { Text } from '@/components/ui/text';
 import { ChevronRight, AlertCircle, RefreshCw } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { CleanedSearchResult } from '@/features/search/types';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import RemoteSongListCard from '@/components/RemoteSongListCard';
-import HorizontalSongCard from './HorizontalSongCard';
+import HorizontalSongCard, { horizontalCardGetItemLayout } from './HorizontalSongCard';
 import FeedSkeleton from './FeedSkeleton';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -20,11 +21,13 @@ interface FeedSectionProps {
     onRetry?: () => void;
     onSeeAll?: () => void;
     onSongPress?: (song: CleanedSearchResult) => void;
+    onPlayNext: (payload: PlaySongMetadata) => void;
+    onAddToQueue: (payload: PlaySongMetadata) => void;
 }
 
 // ─── Error state ──────────────────────────────────────────────────────────────
 
-const ErrorState = React.memo(({ onRetry }: { onRetry?: () => void }) => (
+export const SectionErrorState = React.memo(({ onRetry }: { onRetry?: () => void }) => (
     <View className="items-center justify-center py-10 gap-y-3">
         <Icon as={AlertCircle} className="text-destructive" size={32} />
         <Text className="text-muted-foreground text-sm text-center">
@@ -43,11 +46,11 @@ const ErrorState = React.memo(({ onRetry }: { onRetry?: () => void }) => (
     </View>
 ));
 
-ErrorState.displayName = 'ErrorState';
+SectionErrorState.displayName = 'SectionErrorState';
 
 // ─── Section Header ───────────────────────────────────────────────────────────
 
-const SectionHeader = React.memo(
+export const SectionHeader = React.memo(
     ({
         title,
         subtitle,
@@ -91,15 +94,24 @@ const FeedSection = React.memo(
         onRetry,
         onSeeAll,
         onSongPress,
+        onPlayNext,
+        onAddToQueue,
     }: FeedSectionProps) => {
         const renderItem = useCallback(
             ({ item }: { item: CleanedSearchResult }) => {
                 if (horizontal) {
-                    return <HorizontalSongCard song={item} onPress={onSongPress} />;
+                    return (
+                        <HorizontalSongCard
+                            song={item}
+                            onPress={onSongPress}
+                            onPlayNext={onPlayNext}
+                            onAddToQueue={onAddToQueue}
+                        />
+                    );
                 }
-                return <RemoteSongListCard song={item} onPress={() => onSongPress?.(item)} />;
+                return <RemoteSongListCard song={item} onPress={() => onSongPress?.(item)} onPlayNext={onPlayNext} onAddToQueue={onAddToQueue} />;
             },
-            [onSongPress, horizontal],
+            [onSongPress, onPlayNext, onAddToQueue, horizontal],
         );
 
         return (
@@ -109,19 +121,20 @@ const FeedSection = React.memo(
                 {isLoading ? (
                     <FeedSkeleton rows={horizontal ? 4 : 5} horizontal={horizontal} />
                 ) : isError ? (
-                    <ErrorState onRetry={onRetry} />
+                    <SectionErrorState onRetry={onRetry} />
                 ) : horizontal ? (
                     <FlatList
                         data={songs}
                         keyExtractor={keyExtractor}
                         renderItem={renderItem}
+                        getItemLayout={horizontalCardGetItemLayout}
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={{ paddingLeft: 16 }}
                         removeClippedSubviews={false}
-                        maxToRenderPerBatch={10}
+                        maxToRenderPerBatch={3}
                         windowSize={5}
-                        initialNumToRender={8}
+                        initialNumToRender={3}
                     />
                 ) : (
                     <View className="px-1">

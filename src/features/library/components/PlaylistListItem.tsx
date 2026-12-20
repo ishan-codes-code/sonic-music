@@ -7,10 +7,13 @@ import type { Playlist } from '../types';
 interface PlaylistListItemProps {
   playlist: Playlist;
   onPress: () => void;
-  onLongPress: () => void;
+  /** Long-press menu (Share / Edit / Stop sharing; Delete withheld for Favorites). */
+  onLongPress?: () => void;
+  /** Favorites cover: heart tile instead of thumbnails. */
+  isFavorite?: boolean;
 }
 
-export const PlaylistListItem = ({ playlist, onPress, onLongPress }: PlaylistListItemProps) => {
+export const PlaylistListItem = ({ playlist, onPress, onLongPress, isFavorite }: PlaylistListItemProps) => {
   return (
     <AnimatedPressable
       onPress={onPress}
@@ -23,6 +26,7 @@ export const PlaylistListItem = ({ playlist, onPress, onLongPress }: PlaylistLis
         <PlaylistArtwork
           thumbnailUrl={playlist.thumbnailUrl}
           isSystem={playlist.isSystem}
+          isFavorite={isFavorite}
           size={64}
         />
       </View>

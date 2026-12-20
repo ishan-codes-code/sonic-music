@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { ProfileAvatar } from '@/features/profile/components';
+import { HeaderMenu } from '@/components/ui/header-menu';
 import { cn } from '@/lib/utils';
 
 interface TabsHeaderProps {
@@ -17,12 +17,9 @@ const TABS = [
 export default function TabHeader({ value, setValue }: TabsHeaderProps) {
     return (
         <View
-            className="w-full h-auto flex-row justify-start items-center gap-2 px-1 bg-transparent"
+            className="w-full h-auto flex-row justify-start items-center gap-2 bg-transparent"
             accessibilityRole="tablist"
         >
-            {/* Profile Avatar — navigates to /profile on press */}
-            <ProfileAvatar size={35} />
-
             {TABS.map((tab) => {
                 const isActive = value === tab.value;
                 return (
@@ -49,6 +46,10 @@ export default function TabHeader({ value, setValue }: TabsHeaderProps) {
                     </Pressable>
                 );
             })}
+
+            {/* Far-right menu: Account / Settings */}
+            <View className="flex-1" />
+            <HeaderMenu />
         </View>
     );
 }

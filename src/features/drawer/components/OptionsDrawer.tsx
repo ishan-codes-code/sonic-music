@@ -1,7 +1,9 @@
 import React, { ReactNode } from 'react';
-import { View, Image, FlatList } from 'react-native';
+import { View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import AnimatedPressable from '../../../components/AnimatedPressable';
 import { PlaylistArtwork } from '@/features/library/components/PlaylistArtwork';
+import { getListArtworkUrl } from '@/features/search/utils/artwork';
 import { Text } from '../../../components/ui/text';
 
 export interface ActionItem {
@@ -19,7 +21,7 @@ interface MusicOptionsDrawerProps {
 }
 
 export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsDrawerProps) {
-  const renderItem = ({ item }: { item: ActionItem }) => (
+  const renderAction = (item: ActionItem) => (
     <AnimatedPressable
       onPress={item.onPress}
       className='flex-row items-center py-[14px] px-4'
@@ -43,7 +45,12 @@ export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsD
             <PlaylistArtwork thumbnailUrl={image} />
           </View>
         ) : (
-          <Image source={{ uri: image }} className='w-14 h-14 rounded-sm mr-4' resizeMode="cover" />
+          <ExpoImage
+            source={{ uri: getListArtworkUrl(image) }}
+            style={{ width: 56, height: 56, borderRadius: 2, marginRight: 16 }}
+            contentFit="cover"
+            transition={0}
+          />
         )}
         <View className='flex-1 justify-center gap-1'>
           <Text className='text-[18px] font-display text-foreground' numberOfLines={1}>{title}</Text>
@@ -54,15 +61,14 @@ export function OptionsDrawer({ image, title, subtitle, actions }: MusicOptionsD
       {/* Divider */}
       <View className='w-full border-b border-muted mb-2' />
 
-      {/* Actions List */}
-      <FlatList
-        data={actions}
-        keyExtractor={(item, index) => `${item.label}-${index}`}
-        renderItem={renderItem}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: 4 }}
-        bounces={false}
-      />
+      {/* Actions List — static rows, no virtualization needed */}
+      <View style={{ paddingTop: 4 }}>
+        {actions.map((item, index) => (
+          <React.Fragment key={`${item.label}-${index}`}>
+            {renderAction(item)}
+          </React.Fragment>
+        ))}
+      </View>
     </View>
   );
 }

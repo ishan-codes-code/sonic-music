@@ -7,14 +7,17 @@ import type { Playlist } from '../types';
 interface PlaylistGridItemProps {
   playlist: Playlist;
   onPress: () => void;
-  onLongPress: () => void;
+  /** Long-press menu (Share / Edit / Stop sharing; Delete withheld for Favorites). */
+  onLongPress?: () => void;
   width?: number;
+  /** Favorites cover: heart tile instead of thumbnails. */
+  isFavorite?: boolean;
 }
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_WIDTH = (SCREEN_WIDTH - 48) / 3;
 
-export const PlaylistGridItem = ({ playlist, onPress, onLongPress, width = DEFAULT_WIDTH }: PlaylistGridItemProps) => {
+export const PlaylistGridItem = ({ playlist, onPress, onLongPress, width = DEFAULT_WIDTH, isFavorite }: PlaylistGridItemProps) => {
   return (
     <AnimatedPressable
       onPress={onPress}
@@ -30,6 +33,7 @@ export const PlaylistGridItem = ({ playlist, onPress, onLongPress, width = DEFAU
         <PlaylistArtwork
           thumbnailUrl={playlist.thumbnailUrl}
           isSystem={playlist.isSystem}
+          isFavorite={isFavorite}
           size={width}
         />
       </View>

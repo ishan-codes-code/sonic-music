@@ -1,12 +1,15 @@
 import React, { useMemo, useCallback } from "react";
 import { View, SectionList, ActivityIndicator, RefreshControl } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useHistory } from "../hooks/useHistory";
 import { HistorySongCard } from "../components/HistorySongCard";
 import { ListeningEvent } from "../types";
 import { usePlayer } from "@/features/playback";
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from "@/features/miniplayer/constants";
 
 export default function HistoryScreen() {
+  const insets = useSafeAreaInsets();
   const {
     data,
     isLoading,
@@ -123,7 +126,7 @@ export default function HistoryScreen() {
           />
         }
         contentContainerStyle={{
-          paddingBottom: 100, // accommodate bottom navigation/player
+          paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom,
           paddingTop: 16,
         }}
         ListEmptyComponent={

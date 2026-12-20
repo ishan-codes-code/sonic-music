@@ -14,10 +14,7 @@ export const LibrarySkeleton = () => {
         onAddPress={() => { }}
       />
       <View className="px-4">
-        {/* Favorites Skeleton */}
-        <Skeleton className="h-28 w-full rounded-2xl mb-6" />
-
-        {/* Playlists Skeleton */}
+        {/* Playlists Skeleton (Favorites renders as the first tile) */}
         <View className="flex-row flex-wrap gap-2">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
             <View key={i} style={{ width: SKELETON_WIDTH }} className="mb-4">

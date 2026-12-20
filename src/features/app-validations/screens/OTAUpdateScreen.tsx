@@ -55,6 +55,7 @@ export const OTAUpdateScreen = () => {
     // Updater Effect
     useEffect(() => {
         let isMounted = true;
+        let fakeProgressInterval: ReturnType<typeof setInterval> | null = null;
 
         const runUpdate = async () => {
             try {
@@ -118,15 +119,21 @@ export const OTAUpdateScreen = () => {
                 // Start actual fetching
                 // expo-updates does not give granular fetch progress, so we can animate it smoothly to 80% while fetching
                 let currentProgress = 30;
-                const fakeProgressInterval = setInterval(() => {
+                fakeProgressInterval = setInterval(() => {
                     if (isMounted && currentProgress < 80) {
                         currentProgress += 5;
                         setOtaDownloadProgress(currentProgress);
                     }
                 }, 400);
 
-                await Updates.fetchUpdateAsync();
-                clearInterval(fakeProgressInterval);
+                try {
+                    await Updates.fetchUpdateAsync();
+                } finally {
+                    if (fakeProgressInterval) {
+                        clearInterval(fakeProgressInterval);
+                        fakeProgressInterval = null;
+                    }
+                }
 
                 if (!isMounted) return;
                 setOtaUpdateStep('installing');
@@ -151,6 +158,10 @@ export const OTAUpdateScreen = () => {
 
         return () => {
             isMounted = false;
+            if (fakeProgressInterval) {
+                clearInterval(fakeProgressInterval);
+                fakeProgressInterval = null;
+            }
         };
     }, [retryCount]);
 
@@ -166,7 +177,7 @@ export const OTAUpdateScreen = () => {
     };
 
     // Helper text and descriptions based on step
-    let stepTitle = 'Updating Sonic';
+    let stepTitle = 'Updating Sonic Music';
     let stepDescription = "Don't close the app. This'll just take a moment.";
 
     if (otaUpdateStep === 'checking') {
@@ -203,7 +214,7 @@ export const OTAUpdateScreen = () => {
 
                     {/* Logo / Header */}
                     <Text className="mb-12 text-[32px] font-display text-white">
-                        Sonic
+                        Sonic Music
                     </Text>
 
                     {isError ? (

@@ -12,23 +12,47 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { useKeyboardAwareScroll } from '@/components/useKeyboardAwareScroll';
 import { AuthFooter } from '../components/AuthFooter';
 import { AuthHeader } from '../components/AuthHeader';
 import { useSignup } from '../hooks/useSignup';
+import { SecretInput } from '@/features/server/components/SecretInput';
 import { Icon } from '@/components/ui/icon';
 
-export const SignupScreen = () => {
+export interface SignupScreenProps {
+  title?: string;
+  subtitle?: string;
+  /** Prefilled setup token (post-setup admin flow); opens the token field. */
+  initialSetupToken?: string | null;
+  /** Server the prefilled token was issued for; submit is blocked on mismatch. */
+  initialSetupTokenServerUrl?: string | null;
+}
+
+export const SignupScreen = ({
+  title = 'Join Sonic Music',
+  subtitle = 'Create your account and start listening.',
+  initialSetupToken = null,
+  initialSetupTokenServerUrl = null,
+}: SignupScreenProps = {}) => {
   const router = useRouter();
+  const {
+    scrollViewRef,
+    onInputFocus,
+    onContentSizeChange,
+    keyboardBottomPadding,
+  } = useKeyboardAwareScroll();
   const {
     name, setName,
     email, setEmail,
     password, setPassword,
     showPassword, setShowPassword,
+    tokenVisible, toggleTokenField,
+    setupToken, setSetupToken,
     clearFieldError,
     isLoading,
     handleSignup,
     displayError,
-  } = useSignup();
+  } = useSignup({ initialSetupToken, initialSetupTokenServerUrl });
 
   return (
     <KeyboardAvoidingView
@@ -37,14 +61,19 @@ export const SignupScreen = () => {
 >
   <SafeAreaView className="flex-1">
     <ScrollView
-      contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+      ref={scrollViewRef}
+      contentContainerStyle={{
+        paddingHorizontal: 24,
+        paddingBottom: 40 + keyboardBottomPadding,
+      }}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets={true}
+      onContentSizeChange={onContentSizeChange}
     >
           <AuthHeader
-            title="Join Sonic"
-            subtitle="Create your account and start listening."
+            title={title}
+            subtitle={subtitle}
             image="signup"
           />
 
@@ -71,6 +100,7 @@ export const SignupScreen = () => {
                 onChangeText={(t) => { setName(t); clearFieldError(); }}
                 autoCapitalize="words"
                 editable={!isLoading}
+                onFocus={onInputFocus}
               />
             </View>
           </View>
@@ -93,6 +123,7 @@ export const SignupScreen = () => {
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!isLoading}
+                onFocus={onInputFocus}
               />
             </View>
           </View>
@@ -113,6 +144,7 @@ export const SignupScreen = () => {
                 onChangeText={(t) => { setPassword(t); clearFieldError(); }}
                 secureTextEntry={!showPassword}
                 editable={!isLoading}
+                onFocus={onInputFocus}
               />
               <Pressable
                 onPress={() => setShowPassword(!showPassword)}
@@ -137,6 +169,35 @@ export const SignupScreen = () => {
               : <Text className="text-[15px] font-display  text-secondary]">Create Account</Text>
             }
           </Pressable>
+
+          {/* Optional setup token for admin signup (hidden by default). */}
+          <Pressable
+            onPress={toggleTokenField}
+            disabled={isLoading}
+            accessibilityRole="button"
+            accessibilityLabel={tokenVisible ? 'Hide admin token' : 'Have an admin token?'}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            className="mt-4 items-center"
+          >
+            <Text className="text-[13px] font-heading text-amber-300">
+              {tokenVisible ? 'Hide admin token' : 'Have an admin token?'}
+            </Text>
+          </Pressable>
+
+          {tokenVisible ? (
+            <View className="mt-4">
+              <SecretInput
+                label="Setup Token"
+                value={setupToken}
+                onChangeText={(t) => { setSetupToken(t); clearFieldError(); }}
+                placeholder="Paste your setup token"
+                editable={!isLoading}
+                onFocus={onInputFocus}
+                hint="Keep your setup token safe. Anyone with it can create an admin account."
+              />
+            </View>
+          ) : null}
 
           <AuthFooter
             prompt="Already have an account?"

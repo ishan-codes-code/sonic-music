@@ -1,14 +1,79 @@
 import { playbackApi } from "@/features/playback/api/playback.api";
 import type { PlayJobResponse, ResolvedStream } from "../types";
 import { useJobStore } from "../store/useJobStore";
+import {
+  isJobPollingCancelled,
+  JobPollingCancelledError,
+} from "./jobCancellation";
+import { isRateLimitError, parseRateLimitDelayMs } from "./rateLimit";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const MAX_TIMEOUT = 300000; // 5 min (important timeout fallback)
 
+// ─── Session generation ─────────────────────────────────────────────────────
+// Bumped by cancelAllJobPolling() during the server-switch session reset so
+// old-server polls stop before they can write into new-server state. The loop
+// checks the generation on every iteration and throws JobPollingCancelledError,
+// which resolveStream callers must let through silently (see usePlayer).
+
+let pollingGeneration = 0;
+
+/** Invalidate every in-flight pollJobStatus() loop. Never throws. */
+export function cancelAllJobPolling(): void {
+  pollingGeneration++;
+}
+
+/**
+ * Session-end job reset: invalidate in-flight polls AND drop the job
+ * registry together. Paired here so the sign-out path (usePlayer stop)
+ * and the server-switch reset (performServerSwitch) can never cancel
+ * polling without clearing jobs (or the reverse) — a late poll write
+ * must never resurrect a job into the next session. Never throws
+ * (clearJobs is a plain zustand set).
+ */
+export function cancelJobSession(): void {
+  cancelAllJobPolling();
+  useJobStore.getState().clearJobs();
+}
+
+/**
+ * Current polling generation. Stream resolution captures this BEFORE its
+ * initial `/songs/play` request and passes it back into pollJobStatus(), so a
+ * pre-poll response that arrives after a server switch is rejected instead of
+ * starting a poll (or resurrecting job state) for the new session.
+ */
+export function getPollingGeneration(): number {
+  return pollingGeneration;
+}
+
+// Re-exported so every existing importer keeps working unchanged.
+export { isJobPollingCancelled, JobPollingCancelledError };
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Sleep that stays responsive to cancellation: wakes in slices to re-check,
+ * so a server switch or playlist replacement aborts a long rate-limit wait
+ * instead of sleeping through it.
+ */
+const sleepCancellable = async (
+  ms: number,
+  isCancelled: () => boolean,
+): Promise<void> => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (isCancelled()) {
+      throw new JobPollingCancelledError();
+    }
+    await sleep(Math.min(1000, Math.max(0, end - Date.now())));
+  }
+  if (isCancelled()) {
+    throw new JobPollingCancelledError();
+  }
+};
 
 /**
  * Calculates the next poll sleep interval based on the number of completed polls.
@@ -42,17 +107,85 @@ function getNextPollInterval(pollCount: number): number {
 
 // ─── Implementation ─────────────────────────────────────────────────────────
 
-export async function pollJobStatus(jobId: string): Promise<ResolvedStream> {
+/**
+ * Poll a download job to completion. `shouldAbort` (playlist pending-track
+ * resolutions) aborts the loop with JobPollingCancelledError just like a
+ * server switch — same silent treatment by callers, no failed marking.
+ */
+export async function pollJobStatus(
+  jobId: string,
+  expectedGeneration?: number,
+  shouldAbort?: () => boolean,
+): Promise<ResolvedStream> {
   let startTime = Date.now();
   let pollCount = 0;
   const jobStore = useJobStore.getState();
+  const generation = pollingGeneration;
+
+  // The resolve operation started before the initial `/songs/play` request on
+  // an older generation: the server switched mid-flight. Reject before any
+  // poll or job-store write can touch the new session.
+  if (
+    expectedGeneration !== undefined &&
+    expectedGeneration !== generation
+  ) {
+    throw new JobPollingCancelledError();
+  }
 
   while (Date.now() - startTime < MAX_TIMEOUT) {
+    if (generation !== pollingGeneration || shouldAbort?.()) {
+      throw new JobPollingCancelledError();
+    }
+
     let response: PlayJobResponse | null = null;
 
     try {
       response = await playbackApi.getJob(jobId);
+      if (generation !== pollingGeneration || shouldAbort?.()) {
+        throw new JobPollingCancelledError();
+      }
     } catch (error: any) {
+      // Cancellation is not a server error: let it through without marking
+      // the (already cleared) job failed.
+      if (isJobPollingCancelled(error)) {
+        throw error;
+      }
+      // A fetch that was in flight during a server switch rejects here with
+      // an old-server error: never mark the job failed (the registry was
+      // already cleared and the write would resurrect it). Same for an
+      // owner-aborted poll (e.g. its playlist was replaced): the failure
+      // belongs to no live run, so it must not mark anything either.
+      if (generation !== pollingGeneration || shouldAbort?.()) {
+        throw new JobPollingCancelledError();
+      }
+      // HTTP 429 is temporary (API rate limit): wait it out like the busy
+      // path — honor Retry-After (exact or suffixed header, else body
+      // seconds), otherwise back off on the poll-stage interval. The wait
+      // never marks the job failed and never counts against its timeout.
+      if (isRateLimitError(error)) {
+        const headerDelayMs = parseRateLimitDelayMs(error);
+        const delayMs = headerDelayMs ?? getNextPollInterval(pollCount);
+        if (headerDelayMs === null) {
+          // No server direction: escalate subsequent waits instead of
+          // hammering at a fixed pace.
+          pollCount++;
+        }
+        const delaySec = Math.max(1, Math.ceil(delayMs / 1000));
+        jobStore.updateJob(jobId, {
+          status: "waiting",
+          error: `Rate limited. Retrying in ${delaySec}s...`,
+        });
+        console.warn(
+          `[pollingResolver] HTTP 429 for job ${jobId}: waiting ${delaySec}s before next poll...`,
+        );
+        // Pause max timeout by shifting startTime forward by the sleep duration
+        startTime += delayMs;
+        await sleepCancellable(
+          delayMs,
+          () => generation !== pollingGeneration || shouldAbort?.() === true,
+        );
+        continue;
+      }
       const isInternetDrop =
         !error.response ||
         error.code === "ERR_NETWORK" ||
@@ -154,6 +287,9 @@ export async function pollJobStatus(jobId: string): Promise<ResolvedStream> {
   }
 
   const timeoutMsg = "Job timeout";
+  if (generation !== pollingGeneration || shouldAbort?.()) {
+    throw new JobPollingCancelledError();
+  }
   jobStore.updateJob(jobId, {
     status: "failed",
     error: timeoutMsg,

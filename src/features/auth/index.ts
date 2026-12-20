@@ -6,10 +6,26 @@ export { SignupScreen } from './screens/SignupScreen';
 export { useAuth } from './hooks/useAuth';
 export { useLogin } from './hooks/useLogin';
 export { useSignup } from './hooks/useSignup';
+export type { UseSignupOptions } from './hooks/useSignup';
 
 // API
 export { authApi } from './api/auth.api';
 export type { AuthTokens, LoginPayload, SignupPayload, User } from './api/auth.types';
 
 // Utils
-export { validateLogin, validateSignup } from './utils/validation';
+export {
+  buildSignupPayload,
+  validateLogin,
+  validateSetupToken,
+  validateSignup,
+} from './utils/validation';
+export type {
+  SignupFormInput,
+  SignupRequestPayload,
+} from './utils/validation';
+export {
+  clearPendingAdminToken,
+  peekPendingAdminToken,
+  peekPendingAdminTokenServerUrl,
+  setPendingAdminToken,
+} from './utils/pendingAdminToken';

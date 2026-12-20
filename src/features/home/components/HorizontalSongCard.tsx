@@ -1,28 +1,41 @@
 import React, { useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, TouchableOpacity, ViewStyle, Share } from 'react-native';
+import { View, TouchableOpacity, ViewStyle } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Image } from 'expo-image';
 import { CleanedSearchResult } from '@/features/search/types';
-import { cn } from '@/lib/utils';
+import { buildPlayPayload } from '@/features/search/utils/playPayload';
 import { Play, SkipForward, ListMusic, Share2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useBottomSheet } from '@/features/drawer';
 import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
-import { usePlayer } from '@/features/playback/hooks/usePlayer';
+import type { PlaySongMetadata } from '@/features/playback/types';
 import { shareSong } from '@/features/song/utils/shareSong';
-import { MEDIA_URL } from '@/api/apiClient';
+import { pickShareIdentity } from '@/features/song/utils/shareLink';
+import { SHARE_LINK_BASE } from '@/lib/shareLinkBase';
+import { shareLinkOnly } from '@/lib/shareLink';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
 import * as Haptics from 'expo-haptics';
+
+/** Card width (w-40 = 160) + right margin (mr-4 = 16): the horizontal stride. */
+export const HORIZONTAL_CARD_STRIDE = 176;
+
+export const horizontalCardGetItemLayout = (_: unknown, index: number) => ({
+    length: HORIZONTAL_CARD_STRIDE,
+    offset: HORIZONTAL_CARD_STRIDE * index,
+    index,
+});
 
 interface HorizontalSongCardProps {
     song: CleanedSearchResult;
     onPress?: (song: CleanedSearchResult) => void;
+    /** Stable queue handlers owned by the screen — cards never call usePlayer(). */
+    onPlayNext?: (payload: PlaySongMetadata) => void;
+    onAddToQueue?: (payload: PlaySongMetadata) => void;
     style?: ViewStyle;
 }
 
-const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongCardProps) => {
+const HorizontalSongCard = React.memo(({ song, onPress, onPlayNext, onAddToQueue, style }: HorizontalSongCardProps) => {
     const { open, close } = useBottomSheet();
-    const { playNext, addToQueue } = usePlayer();
 
     const onPressRef = useRef(onPress);
     useEffect(() => {
@@ -33,27 +46,15 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
         onPressRef.current?.(song);
     }, [song]);
 
-    const handlePlayNext = useCallback(async () => {
+    const handlePlayNext = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await playNext({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
-    }, [playNext, song]);
+        onPlayNext?.(buildPlayPayload(song));
+    }, [onPlayNext, song]);
 
-    const handleAddToQueue = useCallback(async () => {
+    const handleAddToQueue = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-        await addToQueue({
-            externalId: song.id,
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            duration: typeof song.duration === 'string' ? parseInt(song.duration, 10) : song.duration,
-        });
-    }, [addToQueue, song]);
+        onAddToQueue?.(buildPlayPayload(song));
+    }, [onAddToQueue, song]);
 
     const actions = useMemo(() => {
         if (!onPressRef.current) return [];
@@ -66,12 +67,8 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
                     icon: <Icon as={Share2} size={18} className="mr-2" />,
                     onPress: () => {
                         try {
-                            const url = `${MEDIA_URL}/collections/${song.id}?isRemote=true`;
-                            Share.share({
-                                title: 'Sonic',
-                                message: `Check out ${song.title} album on Sonic 🎵\n${url}`,
-                                url,
-                            }).catch(() => { });
+                            const url = `${SHARE_LINK_BASE}/collections/${song.id}?isRemote=true`;
+                            shareLinkOnly({ url, title: song.title }).catch(() => { });
                         } catch {
                             toastImperative.show({
                                 type: 'error',
@@ -85,39 +82,50 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
             ];
         }
 
-        // Songs — full set of actions
+        // Songs — full set of actions. YTM rows share their video id (their
+        // `song.id` is that video id, never an iTunes id); other rows share
+        // their iTunes track id and carry a youtubeId only if a producer
+        // resolved one. Cleaned rows hold a single identity today, so the
+        // preview-only `it` appears only if a row ever holds both.
+        // No usable external id → no Share action.
+        const shareTarget = pickShareIdentity({
+            youtubeId: song.source === 'ytm' ? song.youtubeId ?? song.id : song.youtubeId,
+            externalId: song.source === 'ytm' ? undefined : song.id,
+        });
         return [
             {
                 label: 'Play',
                 icon: <Icon as={Play} size={18} className="mr-2" />,
                 onPress: handlePress,
             },
-            {
+            ...(onPlayNext ? [{
                 label: 'Play Next',
                 icon: <Icon as={SkipForward} size={18} className="mr-2" />,
                 onPress: () => {
                     handlePlayNext();
                     close();
                 },
-            },
-            {
+            }] : []),
+            ...(onAddToQueue ? [{
                 label: 'Add to Queue',
                 icon: <Icon as={ListMusic} size={18} className="mr-2" />,
                 onPress: () => {
                     handleAddToQueue();
                     close();
                 },
-            },
-            {
-                label: 'Share',
-                icon: <Icon as={Share2} size={18} className="mr-2" />,
-                onPress: () => {
-                    shareSong(song.id, song.title, true);
-                    close();
+            }] : []),
+            ...(shareTarget ? [
+                {
+                    label: 'Share',
+                    icon: <Icon as={Share2} size={18} className="mr-2" />,
+                    onPress: () => {
+                        shareSong({ ...shareTarget, trackName: song.title });
+                        close();
+                    },
                 },
-            },
+            ] : []),
         ];
-    }, [handlePress, handlePlayNext, handleAddToQueue, close, song.id, song.title, song.type]);
+    }, [handlePress, handlePlayNext, handleAddToQueue, onPlayNext, onAddToQueue, close, song.id, song.title, song.type, song.source, song.youtubeId]);
 
     const handleLongPress = useCallback(() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
@@ -153,7 +161,7 @@ const HorizontalSongCard = React.memo(({ song, onPress, style }: HorizontalSongC
                     />
                 ) : (
                     <View className="flex-1 items-center justify-center bg-indigo-500/20">
-                        <Text className="text-indigo-400 font-bold">SONIC</Text>
+                        <Text className="text-indigo-400 font-bold">SONIC MUSIC</Text>
                     </View>
                 )}
             </View>

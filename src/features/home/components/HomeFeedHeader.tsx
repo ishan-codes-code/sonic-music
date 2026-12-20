@@ -1,8 +1,6 @@
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { Music2 } from 'lucide-react-native';
-import { Icon } from '@/components/ui/icon';
 
 // ─── Greeting logic ───────────────────────────────────────────────────────────
 
@@ -17,11 +15,11 @@ const getGreeting = (): string => {
 
 const getSubtitle = (): string => {
     const hour = new Date().getHours();
-    if (hour < 5) return 'Night owl jams, just for you';
-    if (hour < 12) return 'Start your day with great music';
-    if (hour < 17) return "India's freshest hits, right now";
-    if (hour < 21) return 'Wind down with the best tracks';
-    return 'The perfect playlist for tonight';
+    if (hour < 5) return 'Deep basslines, ambient drifts, and sounds for the quiet hours.';
+    if (hour < 12) return 'Warm acoustic sessions and uplifting rhythms to set the morning tempo.';
+    if (hour < 17) return 'Dynamic grooves, chart-toppers, and momentum to power your afternoon.';
+    if (hour < 21) return 'Golden-hour melodies, sunset soul, and tracks to wind down the day.';
+    return 'Mellow frequencies, smooth jazz, and late-night vinyl warmth.';
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────

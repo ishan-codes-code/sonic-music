@@ -9,7 +9,7 @@ import { useToast } from "@/features/Toast/hooks/useToast";
 import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { Check, ListMusic } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Image, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, TouchableOpacity, View } from "react-native";
 import { PlaylistArtwork } from "./PlaylistArtwork";
 
 type ProcessingPlaylistDrawerProps = {

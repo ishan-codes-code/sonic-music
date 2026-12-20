@@ -5,7 +5,6 @@ import type {
   PlaybackStatus,
   PlaybackTrack,
   Song,
-  TrackColors,
   ExtendedRepeatMode,
   SleepTimer,
 } from "../types";
@@ -15,6 +14,8 @@ type PlaybackActions = {
   setQueueType: (type: QueueType) => void;
   setPlaylistMeta: (meta: { playlistId: string; total: number }) => void;
   clearPlaylistMeta: () => void;
+  setListMeta: (meta: { listId: string; total: number }) => void;
+  clearListMeta: () => void;
 
   // Status
   setStatus: (status: PlaybackStatus) => void;
@@ -38,16 +39,13 @@ type PlaybackActions = {
   // Queue Pointer
   setManualInsertIndex: (index: number | null) => void;
   notifyQueueUpdate: () => void;
+  setActiveIndex: (index: number | null) => void;
 
   // Future: job support
   setPendingJobId: (jobId: string | null) => void;
 
-  // Track colors for dynamic gradient
-  setTrackColors: (colors: TrackColors | null) => void;
-
   // Repeat
   setRepeatMode: (mode: ExtendedRepeatMode) => void;
-  setRepeatOnceUsed: (used: boolean) => void;
 
   // Shuffle
   setShuffleEnabled: (enabled: boolean) => void;
@@ -60,13 +58,16 @@ type PlaybackActions = {
 
   // Map to keep track of full PlaybackTrack objects (since RNTP strips custom properties)
   addTrackToMap: (track: PlaybackTrack) => void;
+  removeTracksFromMap: (mediaIds: string[]) => void;
 };
 
 const initialState: PlaybackState = {
   queueType: "manual",
   playlistMeta: null,
+  listMeta: null,
   manualInsertIndex: null,
   queueRevision: 0,
+  activeIndex: null,
   currentSong: null,
   currentTrack: null,
   status: "idle",
@@ -75,9 +76,7 @@ const initialState: PlaybackState = {
   error: null,
   streamUrl: null,
   pendingJobId: null,
-  trackColors: null,
   repeatMode: "off",
-  repeatOnceUsed: false,
   shuffleEnabled: false,
   sleepTimer: null,
   trackMap: {},
@@ -102,6 +101,17 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
       set((state) =>
         state.playlistMeta === null ? state : { playlistMeta: null },
       ),
+
+    setListMeta: (listMeta) =>
+      set((state) =>
+        state.listMeta?.listId === listMeta.listId &&
+        state.listMeta?.total === listMeta.total
+          ? state
+          : { listMeta },
+      ),
+
+    clearListMeta: () =>
+      set((state) => (state.listMeta === null ? state : { listMeta: null })),
 
     setStatus: (status) =>
       set((state) =>
@@ -165,12 +175,15 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
     notifyQueueUpdate: () =>
       set((state) => ({ queueRevision: state.queueRevision + 1 })),
 
+    setActiveIndex: (activeIndex) =>
+      set((state) =>
+        state.activeIndex === activeIndex ? state : { activeIndex },
+      ),
+
     setPendingJobId: (pendingJobId) =>
       set((state) =>
         state.pendingJobId === pendingJobId ? state : { pendingJobId },
       ),
-
-    setTrackColors: (trackColors) => set({ trackColors }),
 
     addTrackToMap: (track) =>
       set((state) => {
@@ -183,8 +196,21 @@ export const usePlaybackStore = create<PlaybackState & PlaybackActions>(
         };
       }),
 
+    removeTracksFromMap: (mediaIds) =>
+      set((state) => {
+        if (mediaIds.length === 0) return state;
+        const trackMap = { ...state.trackMap };
+        let changed = false;
+        for (const mediaId of mediaIds) {
+          if (mediaId in trackMap) {
+            delete trackMap[mediaId];
+            changed = true;
+          }
+        }
+        return changed ? { trackMap } : state;
+      }),
+
     setRepeatMode: (repeatMode) => set({ repeatMode }),
-    setRepeatOnceUsed: (repeatOnceUsed) => set({ repeatOnceUsed }),
     setShuffleEnabled: (shuffleEnabled) =>
       set((state) =>
         state.shuffleEnabled === shuffleEnabled ? state : { shuffleEnabled },

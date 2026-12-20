@@ -22,6 +22,18 @@ export interface CollectionTrack {
      * Pass via play({ songId }) instead of play({ externalId }).
      */
     songId?: string;
+    /**
+     * External identities for sharing (never the server UUID: `id` doubles
+     * as the UUID on backend rows). Remote rows carry the iTunes track id as
+     * `externalId`; backend rows carry `Song.youtubeId` / `Song.externalId`.
+     */
+    youtubeId?: string;
+    externalId?: string;
+    /**
+     * Personalised-mix rows (GET /home/<section>) carry no externalId: tracks
+     * without a songId/youtubeId play by trackKey. Never sent as externalId.
+     */
+    trackKey?: string;
 }
 
 // ─── Unified Collection ───────────────────────────────────────────────────────
@@ -45,6 +57,13 @@ export interface Collection {
     };
     isPublic?: boolean;
     isSystem?: boolean;
+    /** Public share id for published local playlists (else null/absent). */
+    shareId?: string | null;
+    /**
+     * Personalised home mixes (opened via ?mix=<section>): read-only — no
+     * share/edit/delete/remove-song, playback resolves by song/youtube/trackKey.
+     */
+    isMix?: boolean;
 }
 
 // ─── Raw iTunes API shape (api layer only) ────────────────────────────────────

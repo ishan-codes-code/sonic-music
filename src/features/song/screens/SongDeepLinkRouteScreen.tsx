@@ -1,28 +1,11 @@
 import { usePlayer } from '@/features/playback';
+import { searchYtm } from '@/features/search/api/ytmSearch.api';
+import { buildPlayPayload } from '@/features/search/utils/playPayload';
+import { isValidShareId, type ShareSource } from '../utils/shareLink';
 import { toastImperative } from '@/features/Toast/utils/toastSingleton';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useFocusEffect, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-
-// ─── ID validation ───────────────────────────────────────────────────────────
-// Accepts UUID v4, cuid2, and any reasonable alphanumeric id (8–36 chars).
-// Anything that doesn't pass gets rejected before hitting the network.
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// cuid2: starts with a letter, 24-32 alphanumeric chars
-const CUID_RE = /^[a-z][a-z0-9]{7,35}$/i;
-
-// Generic safe id: alphanumeric + hyphens/underscores, length 8-36
-const SAFE_ID_RE = /^[a-z0-9_-]{8,36}$/i;
-
-function isValidSongId(id: unknown): id is string {
-  if (typeof id !== 'string') return false;
-  const trimmed = id.trim();
-  if (!trimmed) return false;
-  return UUID_RE.test(trimmed) || CUID_RE.test(trimmed) || SAFE_ID_RE.test(trimmed);
-}
 
 // ─── iTunes API helpers ──────────────────────────────────────────────────────
 
@@ -47,8 +30,13 @@ interface ItunesLookupResponse {
   results: ItunesLookupResult[];
 }
 
-async function fetchItunesSong(id: string): Promise<ItunesLookupResult> {
-  const response = await fetch(`${ITUNES_LOOKUP_BASE}?id=${encodeURIComponent(id)}`);
+async function fetchItunesSong(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ItunesLookupResult> {
+  const response = await fetch(`${ITUNES_LOOKUP_BASE}?id=${encodeURIComponent(id)}`, {
+    signal,
+  });
   if (!response.ok) {
     throw new Error('Failed to fetch from iTunes API');
   }
@@ -74,6 +62,10 @@ function itunesToCleanResult(item: ItunesLookupResult) {
     artwork,
     preview: item.previewUrl,
     duration: durationStr,
+    durationSec:
+      item.trackTimeMillis > 0
+        ? Math.round(item.trackTimeMillis / 1000)
+        : undefined,
     year,
     genre: item.primaryGenreName,
     type: 'song' as const,
@@ -85,117 +77,196 @@ function itunesToCleanResult(item: ItunesLookupResult) {
 /**
  * /song/[id] — Deep-link / share resolver for a single song.
  *
- * The `:id` segment is the song's DB id. Any extra query params (trackName,
- * artistName, etc.) are ignored here — they exist for the website only.
+ * The `:id` segment is an EXTERNAL id (never the backend UUID) and `source`
+ * says how to resolve it: `itunes` (digits → iTunes lookup) or `ytm`
+ * (11-char video id → backend `/search` match). Anything else is rejected
+ * before any network call.
  *
  * Flow:
- *   1. Validate id (reject obviously tampered strings before hitting the API)
- *   2. Fire play({ songId: id }) — player shows an optimistic loading state
- *   3. Immediately redirect to /player
- *   4. On any failure → toast + redirect to /home
+ *   1. Validate source + id
+ *   2. Resolve metadata to a play payload (iTunes lookup or YTM search match)
+ *   3. Fire play() — player shows an optimistic loading state
+ *   4. Switch the tab to /home, then push /player over it — so dismissing
+ *      the player lands on /home, never back on this resolver
+ *   5. On any failure → toast + redirect to /home
+ *
+ * Re-entry: (tabs) keeps this screen mounted, so a later link must re-run
+ * resolution without a remount. A different id/source remounts via the
+ * route key plus the param effect below; reopening the SAME link changes
+ * neither, so the focus effect re-runs it on focus gain (after step 4 the
+ * tab underneath /player is /home, so a focus gain here is a genuine
+ * re-entry, never the /player Back path). Every attempt supersedes the
+ * previous one: stale fetches are aborted and stale continuations never
+ * toast or navigate.
  *
  * Examples:
- *   sonic://song/cm_abc123xyz
- *   https://music-sonic.vercel.app/song/550e8400-e29b-41d4-a716-446655440000
+ *   sonic://song/dQw4w9WgXcQ?source=ytm&it=1440833098 (`it` is preview-only, ignored here)
+ *   https://music-sonic.vercel.app/song/1440833098?source=itunes
  */
 export default function SongDeepLinkRoute() {
-  const { id, isRemote } = useLocalSearchParams<{ id: string; isRemote?: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { play } = usePlayer();
   const router = useRouter();
-  const didRun = useRef(false);
+  const pathname = usePathname();
 
-  useEffect(() => {
-    // Guard: only run once even in StrictMode double-invocations
-    if (didRun.current) return;
-    didRun.current = true;
+  // Latest params for the stable callbacks below: the focus callback must
+  // not depend on the params (a changed callback re-fires while focused).
+  const paramsRef = useRef({ id, source });
+  paramsRef.current = { id, source };
+  const linkKey = `${source ?? ''}|${typeof id === 'string' ? id : ''}`;
 
-    async function resolve() {
-      if (isRemote === 'true') {
-        // ── Remote (iTunes) path ──────────────────────────────────────────
-        if (!id || typeof id !== 'string' || !id.trim()) {
-          toastImperative.show({
-            type: 'error',
-            text1: 'Invalid song link',
-            visibilityTime: 4000,
-          });
-          router.replace('/home');
-          return;
-        }
+  // Latest pathname for the post-commit fallback: read at resolution time,
+  // not from a stale closure.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
 
-        try {
-          const itunesResult = await fetchItunesSong(id.trim());
-          const song = itunesToCleanResult(itunesResult);
+  // Attempt lifecycle. Every start supersedes the previous attempt: the
+  // generation bump makes its continuations silent and the abort cancels
+  // its fetch. `inFlightKey` dedupes the mount/focus double-fire (and
+  // StrictMode re-invocation, whose cleanup supersedes before re-running).
+  // `committed` marks that this attempt already navigated to /player, so
+  // the blur from that very navigation cannot cancel its track await. The
+  // in-flight key clears at commit (not after the track await) so tapping
+  // the same link again while play() resolves can start a fresh attempt.
+  const generationRef = useRef(0);
+  const inFlightKeyRef = useRef<string | null>(null);
+  const committedRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
-          // Convert duration string ("3:45") back to seconds
-          const [mins, secs] = song.duration.split(':').map(Number);
-          const durationSeconds = mins * 60 + secs;
+  const supersede = useCallback(() => {
+    generationRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    inFlightKeyRef.current = null;
+    committedRef.current = false;
+  }, []);
 
-          const trackPromise = play({
-            trackName: song.title,
-            artistName: song.artist,
-            image: song.artwork,
-            externalId: song.id,
-            duration: durationSeconds,
-          });
+  const startResolve = useCallback(() => {
+    const { id: rawParam, source: rawSource } = paramsRef.current;
+    const rawId = typeof rawParam === 'string' ? rawParam.trim() : '';
+    const key = `${rawSource ?? ''}|${typeof rawParam === 'string' ? rawParam : ''}`;
+    if (inFlightKeyRef.current === key) return;
 
-          router.replace('/player');
+    supersede();
+    const gen = generationRef.current;
+    inFlightKeyRef.current = key;
+    committedRef.current = false;
 
-          const track = await trackPromise;
-          if (!track) {
-            router.replace('/home');
-          }
-        } catch (error: any) {
-          toastImperative.show({
-            type: 'error',
-            text1: error?.message ?? 'Could not play song',
-            visibilityTime: 4000,
-          });
-          router.replace('/home');
-        }
-        return;
-      }
+    const isCurrent = () => generationRef.current === gen;
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-      // ── Local path ──────────────────────────────────────────────────────
-      // ── 1. Validate ─────────────────────────────────────────────────────
-      if (!isValidSongId(id)) {
-        toastImperative.show({
-          type: 'error',
-          text1: 'Invalid link',
-          visibilityTime: 4000,
-        });
-        router.replace('/home');
-        return;
-      }
+    function fail(text: string) {
+      toastImperative.show({
+        type: 'error',
+        text1: text,
+        visibilityTime: 4000,
+      });
+      router.replace('/home');
+    }
 
-      // ── 2. Play + redirect ───────────────────────────────────────────────
-      // We fire play() and immediately navigate. The player renders its own
-      // loading/error state — we don't need to await the full resolution here.
-      const trackPromise = play({ songId: id.trim() });
-
-      // Head to the player right away so the user sees the loading state
-      router.replace('/player');
-
-      // Await in background to catch errors and redirect home if needed
-      try {
-        const track = await trackPromise;
-        if (!track) {
-          // play() returned undefined — it already showed a toast internally;
-          // navigate back to home so the user isn't stuck on a blank player.
-          router.replace('/home');
-        }
-      } catch (error: any) {
-        toastImperative.show({
-          type: 'error',
-          text1: 'Could not play song',
-          visibilityTime: 4000,
-        });
-        router.replace('/home');
+    // A failed play leaves /home underneath /player: dismiss the player
+    // only if it is still showing — never yank a user who moved on.
+    function dismissPlayerIfShowing() {
+      if (pathnameRef.current === '/player' && router.canGoBack()) {
+        router.back();
       }
     }
 
-    resolve();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void (async () => {
+      try {
+        // ── 1. Validate ─────────────────────────────────────────────────
+        // Unknown source or malformed id → home before any network call.
+        const validSource: ShareSource | null =
+          rawSource === 'itunes' || rawSource === 'ytm' ? rawSource : null;
+        if (!validSource || !isValidShareId(validSource, rawId)) {
+          if (isCurrent()) fail('Invalid song link');
+          return;
+        }
+
+        if (validSource === 'itunes') {
+          // ── iTunes path: lookup → play ────────────────────────────────
+          const itunesResult = await fetchItunesSong(rawId, controller.signal);
+          if (!isCurrent()) return;
+          const song = itunesToCleanResult(itunesResult);
+
+          const trackPromise = play(buildPlayPayload(song));
+
+          // Home tab first, player pushed over it: Back from /player then
+          // lands on /home, never back on this resolver.
+          committedRef.current = true;
+          inFlightKeyRef.current = null;
+          router.replace('/home');
+          router.push('/player');
+
+          const track = await trackPromise;
+          if (!track && isCurrent()) {
+            dismissPlayerIfShowing();
+          }
+          return;
+        }
+
+        // ── YouTube Music path: match the video id via backend search ────
+        // play() needs trackName + artistName (the backend cannot create a
+        // song from a bare video id), so resolve metadata first and only
+        // accept the exact video-id match.
+        const results = await searchYtm(rawId, controller.signal);
+        if (!isCurrent()) return;
+        const row = results.find(
+          (item) => item.youtubeId === rawId || item.id === rawId,
+        );
+        if (!row) {
+          if (isCurrent()) fail('Song not found');
+          return;
+        }
+
+        const trackPromise = play(buildPlayPayload(row));
+
+        committedRef.current = true;
+        inFlightKeyRef.current = null;
+        router.replace('/home');
+        router.push('/player');
+
+        const track = await trackPromise;
+        if (!track && isCurrent()) {
+          dismissPlayerIfShowing();
+        }
+      } catch (error: any) {
+        // Superseded/aborted attempts stay silent — never toast over a
+        // newer link.
+        if (!isCurrent() || error?.name === 'AbortError') return;
+        fail(error?.message ?? 'Could not play song');
+      } finally {
+        if (isCurrent()) {
+          inFlightKeyRef.current = null;
+          if (abortRef.current === controller) {
+            abortRef.current = null;
+          }
+        }
+      }
+    })();
+  }, [play, router, supersede]);
+
+  // First mount and param changes (different id/source). Cleanup — key
+  // change or unmount — supersedes the in-flight attempt.
+  useEffect(() => {
+    startResolve();
+    return () => supersede();
+  }, [linkKey, startResolve, supersede]);
+
+  // Same-link re-entry: reopening the exact same link changes neither the
+  // route key nor the params, only focus returns to this still-mounted
+  // screen. Blur mid-flight (navigation away before commit) supersedes.
+  useFocusEffect(
+    useCallback(() => {
+      startResolve();
+      return () => {
+        if (inFlightKeyRef.current && !committedRef.current) {
+          supersede();
+        }
+      };
+    }, [startResolve, supersede]),
+  );
 
   // Invisible loader — user lands on the player almost instantly
   return (

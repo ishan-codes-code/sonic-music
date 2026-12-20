@@ -14,12 +14,14 @@ export function useAuth() {
   const _signup = useAuthStore((s) => s.signup);
   const _logout = useAuthStore((s) => s.logout);
   const _checkAuth = useAuthStore((s) => s.checkAuth);
+  const _refreshUser = useAuthStore((s) => s.refreshUser);
   const _clearError = useAuthStore((s) => s.clearError);
 
   const login = useCallback((payload: LoginPayload) => _login(payload), [_login]);
   const signup = useCallback((payload: SignupPayload) => _signup(payload), [_signup]);
   const logout = useCallback(() => _logout(), [_logout]);
   const checkAuth = useCallback(() => _checkAuth(), [_checkAuth]);
+  const refreshUser = useCallback(() => _refreshUser(), [_refreshUser]);
   const clearError = useCallback(() => _clearError(), [_clearError]);
 
   return {
@@ -34,6 +36,7 @@ export function useAuth() {
     signup,
     logout,
     checkAuth,
+    refreshUser,
     clearError,
   };
 }

@@ -1,107 +1,133 @@
 import React, { useCallback, useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { CleanedSearchResult } from '@/features/search/types';
-import { useTopSongs, useTopAlbums } from '../hooks/useFeedSections';
+import type { PlaySongMetadata } from '@/features/playback/types';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import FeedSection from '../components/FeedSection';
 import HomeFeedHeader from '../components/HomeFeedHeader';
-import { FeedSectionId } from '../types';
-import { useRouter } from 'expo-router';
 import { ContinueListeningCard } from '../components/ContinueListeningCard';
+import MadeForYouSection from '../components/MadeForYouSection';
+import BecauseYouPlayedSection from '../components/BecauseYouPlayedSection';
+import { refetchStaleHomeQueries, useTopAlbums, useTopSongs } from '../hooks/useFeedSections';
+import type { HomeSectionId } from '../types';
 
-// ─── Section metadata ─────────────────────────────────────────────────────────
+// ─── Sections (display order) ─────────────────────────────────────────────────
+// greeting → Continue listening → Made for you → Because you played →
+// Trending Songs → Top Albums. You Might Also Like and Trending Now were
+// removed with the chart subsets that fed them.
 
-interface SectionMeta {
-    id: FeedSectionId;
-    title: string;
-    subtitle: string;
-    horizontal: boolean;
-}
+type HomeListSectionId =
+    | 'greeting'
+    | 'continue-listening'
+    | 'made-for-you'
+    | 'because-you-played'
+    | 'top-songs'
+    | 'top-albums';
 
-const SECTIONS: SectionMeta[] = [
-    {
-        id: 'top-songs',
-        title: 'Trending Songs',
-        subtitle: 'The most played tracks in India today',
-        horizontal: true,
-    },
-    {
-        id: 'top-albums',
-        title: 'Top Albums',
-        subtitle: "India's most popular records right now",
-        horizontal: true,
-    },
-    {
-        id: 'suggested-songs',
-        title: 'You Might Also Like',
-        subtitle: 'Hand-picked Songs based on charts',
-        horizontal: false,
-    },
-    {
-        id: 'trending-albums',
-        title: 'Trending Now',
-        subtitle: 'Albums climbing the charts this week',
-        horizontal: true,
-    },
+const LIST_SECTIONS: { id: HomeListSectionId }[] = [
+    { id: 'greeting' },
+    { id: 'continue-listening' },
+    { id: 'made-for-you' },
+    { id: 'because-you-played' },
+    { id: 'top-songs' },
+    { id: 'top-albums' },
 ];
 
-// ─── Component ────────────────────────────────────────────────────────────────
+const keyExtractor = (section: { id: HomeListSectionId }) => section.id;
+
+// ─── Chart sections (each owns its query) ─────────────────────────────────────
+
+interface ChartSectionProps {
+    onSongPress?: (song: CleanedSearchResult) => void;
+    onPlayNext: (payload: PlaySongMetadata) => void;
+    onAddToQueue: (payload: PlaySongMetadata) => void;
+}
+
+const TrendingSongsSection = React.memo(
+    ({ onSongPress, onPlayNext, onAddToQueue }: ChartSectionProps) => {
+        const query = useTopSongs();
+        const refetch = query.refetch;
+        const songs = useMemo(() => (query.data ?? []).slice(0, 20), [query.data]);
+        const handleRetry = useCallback(() => {
+            void refetch();
+        }, [refetch]);
+        return (
+            <FeedSection
+                title="Trending Songs"
+                subtitle="The most played tracks in India today"
+                songs={songs}
+                isLoading={query.isLoading}
+                isError={query.isError}
+                horizontal
+                onRetry={handleRetry}
+                onSongPress={onSongPress}
+                onPlayNext={onPlayNext}
+                onAddToQueue={onAddToQueue}
+            />
+        );
+    },
+);
+TrendingSongsSection.displayName = 'TrendingSongsSection';
+
+const TopAlbumsSection = React.memo(
+    ({ onSongPress, onPlayNext, onAddToQueue }: ChartSectionProps) => {
+        const query = useTopAlbums();
+        const refetch = query.refetch;
+        const songs = useMemo(() => (query.data ?? []).slice(0, 20), [query.data]);
+        const handleRetry = useCallback(() => {
+            void refetch();
+        }, [refetch]);
+        return (
+            <FeedSection
+                title="Top Albums"
+                subtitle="India's most popular records right now"
+                songs={songs}
+                isLoading={query.isLoading}
+                isError={query.isError}
+                horizontal
+                onRetry={handleRetry}
+                onSongPress={onSongPress}
+                onPlayNext={onPlayNext}
+                onAddToQueue={onAddToQueue}
+            />
+        );
+    },
+);
+TopAlbumsSection.displayName = 'TopAlbumsSection';
+
+// ─── Screen ───────────────────────────────────────────────────────────────────
+// A virtualised FlatList of sections: the screen itself subscribes to no
+// section query, so one section updating never re-renders the others (each
+// section component is memoised and owns its query).
 
 interface HomeFeedProps {
     onSongPress?: (song: CleanedSearchResult) => void;
+    onPlayNext: (payload: PlaySongMetadata) => void;
+    onAddToQueue: (payload: PlaySongMetadata) => void;
 }
 
-const HomeFeedScreen = React.memo(({ onSongPress }: HomeFeedProps) => {
+const HomeFeedScreen = React.memo(({ onSongPress, onPlayNext, onAddToQueue }: HomeFeedProps) => {
     const router = useRouter();
-    const topSongs = useTopSongs();
-    const topAlbums = useTopAlbums();
+    const queryClient = useQueryClient();
+    const insets = useSafeAreaInsets();
 
-    // Distribute 100 songs & 100 albums into subsets
-    const subsets = useMemo(() => {
-        const songs = topSongs.data ?? [];
-        const albums = topAlbums.data ?? [];
-
-        return {
-            trendingSongs: songs.slice(0, 20),
-            topAlbums: albums.slice(0, 20),
-            suggestedSongs: songs.slice(20, 30), // Vertical section
-            trendingAlbums: albums.slice(20, 50),
-        };
-    }, [topSongs.data, topAlbums.data]);
-
-    // Map section id → data & status
-    const sectionDataMap = useMemo(() => ({
-        'top-songs': {
-            data: subsets.trendingSongs,
-            isLoading: topSongs.isLoading,
-            isError: topSongs.isError,
-            refetch: topSongs.refetch,
-        },
-        'top-albums': {
-            data: subsets.topAlbums,
-            isLoading: topAlbums.isLoading,
-            isError: topAlbums.isError,
-            refetch: topAlbums.refetch,
-        },
-        'suggested-songs': {
-            data: subsets.suggestedSongs,
-            isLoading: topSongs.isLoading,
-            isError: topSongs.isError,
-            refetch: topSongs.refetch,
-        },
-        'trending-albums': {
-            data: subsets.trendingAlbums,
-            isLoading: topAlbums.isLoading,
-            isError: topAlbums.isError,
-            refetch: topAlbums.refetch,
-        },
-    }), [topSongs, topAlbums, subsets]);
+    // Refetch stale home sections when Home regains focus (fresh entries
+    // inside the 10-minute staleTime are left alone).
+    useFocusEffect(
+        useCallback(() => {
+            refetchStaleHomeQueries(queryClient);
+        }, [queryClient]),
+    );
 
     const handleSongPress = useCallback(
         (item: CleanedSearchResult) => {
             if (item.type === 'album') {
                 router.push({
                     pathname: '/collections/[id]',
-                    params: { id: item.id, isRemote: 'true' }
+                    params: { id: item.id, isRemote: 'true', from: 'home' },
                 });
                 return;
             }
@@ -110,38 +136,73 @@ const HomeFeedScreen = React.memo(({ onSongPress }: HomeFeedProps) => {
         [onSongPress, router],
     );
 
+    const handleMixPress = useCallback(
+        (section: HomeSectionId) => {
+            router.push({
+                pathname: '/collections/[id]',
+                params: { id: section, mix: section, from: 'home' },
+            });
+        },
+        [router],
+    );
+
+    const renderItem = useCallback(
+        ({ item }: { item: { id: HomeListSectionId } }) => {
+            switch (item.id) {
+                case 'greeting':
+                    return <HomeFeedHeader />;
+                case 'continue-listening':
+                    return (
+                        <>
+                            <ContinueListeningCard />
+                            {/* Divider */}
+                            <View className="h-px bg-border/40 mx-4 mb-1" />
+                        </>
+                    );
+                case 'made-for-you':
+                    return <MadeForYouSection onMixPress={handleMixPress} />;
+                case 'because-you-played':
+                    return (
+                        <BecauseYouPlayedSection
+                            onSongPress={handleSongPress}
+                            onPlayNext={onPlayNext}
+                            onAddToQueue={onAddToQueue}
+                        />
+                    );
+                case 'top-songs':
+                    return (
+                        <TrendingSongsSection
+                            onSongPress={handleSongPress}
+                            onPlayNext={onPlayNext}
+                            onAddToQueue={onAddToQueue}
+                        />
+                    );
+                case 'top-albums':
+                    return (
+                        <TopAlbumsSection
+                            onSongPress={handleSongPress}
+                            onPlayNext={onPlayNext}
+                            onAddToQueue={onAddToQueue}
+                        />
+                    );
+            }
+        },
+        [handleSongPress, handleMixPress, onPlayNext, onAddToQueue],
+    );
+
     return (
-        <ScrollView
+        <FlatList
+            data={LIST_SECTIONS}
+            keyExtractor={keyExtractor}
+            renderItem={renderItem}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{ paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }}
             bounces
             overScrollMode="always"
-        >
-            <HomeFeedHeader />
-
-            <ContinueListeningCard />
-
-            {/* Divider */}
-            <View className="h-px bg-border/40 mx-4 mb-1" />
-
-            {SECTIONS.map(({ id, title, subtitle, horizontal }) => {
-                const section = sectionDataMap[id];
-
-                return (
-                    <FeedSection
-                        key={id}
-                        title={title}
-                        subtitle={subtitle}
-                        songs={section.data}
-                        isLoading={section.isLoading}
-                        isError={section.isError}
-                        horizontal={horizontal}
-                        onRetry={section.refetch}
-                        onSongPress={handleSongPress}
-                    />
-                );
-            })}
-        </ScrollView>
+            initialNumToRender={3}
+            maxToRenderPerBatch={3}
+            windowSize={5}
+        />
     );
 });
 

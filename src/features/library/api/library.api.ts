@@ -2,10 +2,12 @@ import { apiClient } from "@/api/apiClient";
 import type {
   Playlist,
   PlayListReqPayload,
-  PlaylistSong,
+  CreatePlaylistPayload,
   AddSongToPlaylistPayload,
   AddSongToPlaylistResponse,
   PlaylistWithSongs,
+  SaveSharedPlaylistResult,
+  SharedPlaylistPreview,
 } from "../types";
 
 export const libraryApi = {
@@ -19,7 +21,7 @@ export const libraryApi = {
     return data;
   },
 
-  createPlaylist: async (payload: PlayListReqPayload): Promise<Playlist> => {
+  createPlaylist: async (payload: CreatePlaylistPayload): Promise<Playlist> => {
     const { data } = await apiClient.post("/playlist/create", payload);
     return data;
   },
@@ -66,6 +68,24 @@ export const libraryApi = {
 
   getUserPlaylistIdsBySong: async (songId: string): Promise<string[]> => {
     const { data } = await apiClient.get(`/playlist/song/${songId}`);
+    return data;
+  },
+
+  previewSharedPlaylist: async (
+    shareId: string,
+  ): Promise<SharedPlaylistPreview> => {
+    const { data } = await apiClient.get(
+      `/playlist/shared/${shareId}/preview`,
+    );
+    return data;
+  },
+
+  saveSharedPlaylist: async (
+    shareId: string,
+  ): Promise<SaveSharedPlaylistResult> => {
+    const { data } = await apiClient.post(
+      `/playlist/shared/${shareId}/save`,
+    );
     return data;
   },
 };

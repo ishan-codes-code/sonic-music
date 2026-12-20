@@ -1,10 +1,10 @@
 import React from 'react';
-import { ScrollView, View, StatusBar, Pressable, Linking, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, View, Pressable, Linking, TouchableOpacity } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 // import { ChevronLeft, Github, Twitter, Linkedin, Mail } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
-import { ArrowLeft, ChevronLeft, Mail } from 'lucide-react-native';
+import { ArrowLeft, Mail } from 'lucide-react-native';
 import { SOCIALS } from '../utils/developersSocials';
 import { Image } from 'expo-image';
 import AnimatedPressable from '@/components/AnimatedPressable';
@@ -13,9 +13,10 @@ import { Icon } from '@/components/ui/icon';
 
 export default function DeveloperScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
 
     const handleContact = () => {
-        Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic&body=Hi Ishan,');
+        Linking.openURL('mailto:dev.srivastava.ishan@gmail.com?subject=Hey from Sonic Music&body=Hi Ishan,');
     };
 
     return (
@@ -35,7 +36,7 @@ export default function DeveloperScreen() {
             </View>
 
             <ScrollView
-                contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 110 }}
+                contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 8) + 16 }}
                 showsVerticalScrollIndicator={false}
             >
 
@@ -54,12 +55,12 @@ export default function DeveloperScreen() {
 
 
                 {/* Quote card */}
-                <View className="mb-8 w-full overflow-hidden rounded-2xl border border-border bg-card">
+                <View className="mb-8 w-full overflow-hidden rounded-2xl bg-popover">
                     <View className="absolute bottom-0 left-0 top-0 w-[3px] bg-amber-300" />
                     <View className="px-5 py-5">
                         <Text className="font-serif text-4xl leading-none text-muted-foreground">"</Text>
                         <Text className="text-[14px] leading-7 font-heading text-muted-foreground">
-                            I built Sonic because every music app felt like it was designed for someone else.
+                            I built Sonic Music because every music app felt like it was designed for someone else.
                             This one's for us — the people who actually care about how music feels.
                         </Text>
                     </View>
@@ -81,17 +82,15 @@ export default function DeveloperScreen() {
                                 hitSlopSize={12}
                                 scaleTo={0.82}
                                 feedback="snappy"
-                                className="h-[42px] w-[42px] items-center justify-center rounded-xl border border-border bg-card"
+                                className="h-11 w-11 items-center justify-center"
                             >
-                                <Icon name={iconName as any} size={17} color="#ccc" />
+                                <Icon name={iconName as any} size={20} color="#ccc" />
                             </AnimatedPressable>
                         );
                     })}
 
 
                 </View>
-
-                <View className="mb-6 h-px w-full bg-white/[0.04]" />
 
                 {/* Contact CTA */}
                 <Pressable

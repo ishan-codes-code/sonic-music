@@ -2,9 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { StatusBar, Text, View, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useVersionStore } from '../store/versionStore';
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import AntDesign from '@expo/vector-icons/AntDesign';
 import AnimatedPressable from '@/components/AnimatedPressable';
 import * as Linking from 'expo-linking';
 import { SOCIALS } from '@/features/about/utils/developersSocials';
@@ -52,7 +50,7 @@ export const MaintenanceScreen = () => {
           <Text
             className="text-4xl text-white font-display mb-10"
           >
-            Sonic
+            Sonic Music
           </Text>
 
           {/* Icon */}

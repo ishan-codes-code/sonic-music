@@ -37,11 +37,35 @@ export interface ItunesV2Feed {
 
 // ─── Home Feed Section ────────────────────────────────────────────────────────
 
-export type FeedSectionId = 'top-songs' | 'top-albums' | 'suggested-songs' | 'trending-albums';
+export type FeedSectionId = 'top-songs' | 'top-albums';
 
 export interface FeedSection {
     id: FeedSectionId;
     title: string;
     subtitle: string;
     songs: CleanedSearchResult[];
+}
+
+// ─── Backend home sections (GET /home/<section>) ──────────────────────────────
+
+/** Personalised sections served by the backend; also the mix route param. */
+export type HomeSectionId = 'on-repeat' | 'rediscover' | 'artist-mix' | 'because-you-played';
+
+/** The three sections rendered as Made-for-you mix cards. */
+export const MIX_SECTION_IDS: HomeSectionId[] = ['on-repeat', 'artist-mix', 'rediscover'];
+
+export interface HomeSectionItem {
+    songId: string | null;
+    youtubeId: string | null;
+    trackKey: string | null;
+    trackName: string;
+    artistName: string;
+    image: string | null;
+    /** Seconds when known. */
+    duration: number | null;
+}
+
+export interface HomeSectionResponse {
+    title: string;
+    items: HomeSectionItem[];
 }

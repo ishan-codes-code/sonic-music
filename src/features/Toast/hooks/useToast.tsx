@@ -17,7 +17,7 @@ export function useToast() {
         _show({
             type,
             text1: message,
-            position: 'bottom',
+            position: 'top',
             visibilityTime: 3000,
             autoHide: true,
         });
@@ -30,7 +30,7 @@ export function useToast() {
             _show({
                 type: 'info',
                 text1: message,
-                position: 'bottom',
+                position: 'top',
                 autoHide: false,
             });
         },

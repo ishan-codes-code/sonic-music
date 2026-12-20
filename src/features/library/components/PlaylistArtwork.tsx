@@ -1,17 +1,27 @@
 import React from 'react';
-import { View, Image } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View } from 'react-native';
+import { Image } from 'expo-image';
 import { Icon } from '@/components/ui/icon';
-import { AudioLines, Disc3 } from 'lucide-react-native';
+import { Disc3, Heart } from 'lucide-react-native';
 
 interface PlaylistArtworkProps {
   thumbnailUrl?: string[] | null;
   size?: number;
   /** Identifies system-generated playlists (e.g. Liked Songs). Reserved for styling. */
   isSystem?: boolean;
+  /** Favorites cover: a heart tile on a solid surface colour (thumbnails ignored). */
+  isFavorite?: boolean;
 }
 
-export const PlaylistArtwork = ({ thumbnailUrl, size }: PlaylistArtworkProps) => {
+export const PlaylistArtwork = ({ thumbnailUrl, size, isFavorite }: PlaylistArtworkProps) => {
+
+  if (isFavorite) {
+    return (
+      <View className="w-full h-full items-center justify-center bg-secondary">
+        <Icon as={Heart} size={size ? size * 0.5 : 24} className="fill-foreground text-foreground" />
+      </View>
+    );
+  }
 
   const hasThumbnails = (thumbnailUrl?.length ?? 0) > 0;
 
@@ -31,7 +41,13 @@ export const PlaylistArtwork = ({ thumbnailUrl, size }: PlaylistArtworkProps) =>
       <View className="flex-1 flex-row flex-wrap">
         {images.map((uri, index) => (
           <View key={`${uri}-${index}`} className="w-1/2 h-1/2">
-            <Image source={{ uri }} className="w-full h-full" resizeMode="cover" />
+            <Image
+              source={{ uri }}
+              style={{ width: '100%', height: '100%' }}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey={uri}
+            />
           </View>
         ))}
       </View>
@@ -41,8 +57,10 @@ export const PlaylistArtwork = ({ thumbnailUrl, size }: PlaylistArtworkProps) =>
   return (
     <Image
       source={{ uri: thumbnailUrl![0] }}
-      className="w-full h-full"
-      resizeMode="cover"
+      style={{ width: '100%', height: '100%' }}
+      contentFit="cover"
+      cachePolicy="memory-disk"
+      recyclingKey={thumbnailUrl![0]}
     />
   );
 };

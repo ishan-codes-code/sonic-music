@@ -48,7 +48,6 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const FADE_DURATION = 200;
 const DEFAULT_VISIBILITY_TIME = 3000;
-const DEFAULT_TOP_OFFSET = 60;
 const DEFAULT_BOTTOM_OFFSET = 132;
 
 const TEXT_COLOR: Record<ToastType, string> = {
@@ -66,10 +65,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     visible: false,
     text1: '',
     type: 'info',
-    position: 'bottom',
+    position: 'top',
     autoHide: true,
     visibilityTime: DEFAULT_VISIBILITY_TIME,
-    topOffset: DEFAULT_TOP_OFFSET,
+    topOffset: insets.top + 12,
     bottomOffset: insets.bottom + DEFAULT_BOTTOM_OFFSET,
   });
 
@@ -112,10 +111,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToast({
         visible: true,
         type: 'info',
-        position: 'bottom',
+        position: 'top',
         autoHide: true,
         visibilityTime: DEFAULT_VISIBILITY_TIME,
-        topOffset: DEFAULT_TOP_OFFSET,
+        // Clears status bars/notches; insets.top is 0 without a notch, so
+        // the toast still sits a safe 12px from the top edge.
+        topOffset: insets.top + 12,
         bottomOffset: DEFAULT_BOTTOM_OFFSET,
         ...options,
       });
@@ -137,7 +138,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         }
       });
     },
-    [opacity, fadeOut],
+    [opacity, fadeOut, insets.top],
   );
 
   const hide = useCallback(() => {
@@ -151,7 +152,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const positionStyle: ViewStyle =
     toast.position === 'top'
-      ? { top: toast.topOffset ?? DEFAULT_TOP_OFFSET }
+      ? { top: toast.topOffset ?? insets.top + 12 }
       : { bottom: toast.bottomOffset ?? DEFAULT_BOTTOM_OFFSET };
 
   return (
@@ -197,7 +198,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
-    zIndex: 9999,
+    // Above GlobalBottomSheet (zIndex/elevation 9999) so toasts triggered
+    // while a drawer is open still land on top of it.
+    zIndex: 10000,
+    elevation: 10000,
   },
   pill: {
     backgroundColor: '#FFFFFF',

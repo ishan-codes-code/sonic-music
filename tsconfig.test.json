@@ -1,0 +1,18 @@
+{
+  "_comment": "Compile config for the node:test suites (src/**/*.test.ts). Standalone on purpose: the project config extends expo's base (moduleResolution bundler + react-native customConditions + noEmit), which cannot emit node-runnable CommonJS. This mirrors the node settings and adds the @/* path mapping that file-list tsc invocations otherwise ignore (which made every documented test command exit nonzero on TS2307). Out dir is scratch and stays on the command line.",
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2022",
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "jsx": "react-native",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "rootDir": "."
+  },
+  "include": ["src/**/*.test.ts", "nativewind-env.d.ts", "expo-env.d.ts"]
+}

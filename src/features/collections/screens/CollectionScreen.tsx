@@ -1,181 +1,159 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, ActivityIndicator, Platform } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { BackHandler, View, Platform, ScrollView } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/text';
-import { useCollection } from '../hooks/useCollection';
+import { mapHomeSectionToCollection, useCollection } from '../hooks/useCollection';
+import { useCollectionPlayback } from '../hooks/useCollectionPlayback';
+import { useCollectionActions } from '../hooks/useCollectionActions';
+import { useHomeSection } from '@/features/home/hooks/useFeedSections';
+import { MIX_SECTION_IDS } from '@/features/home/types';
+import type { HomeSectionId } from '@/features/home/types';
 import { CollectionAlbumHeader } from '../components/CollectionAlbumHeader';
+import CollectionSkeleton from '../components/CollectionSkeleton';
 import { StickyCollectionHeader } from '../components/StickyCollectionHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Collection, CollectionTrack } from '../types';
+import { CollectionTrack } from '../types';
 import Animated, {
     useSharedValue,
     useAnimatedScrollHandler,
 } from 'react-native-reanimated';
 import { useArtworkColors, FALLBACK_ARTWORK_COLORS } from '@/features/artwork-colors';
 import { LinearGradient } from 'expo-linear-gradient';
-import AnimatedPressable from '@/components/AnimatedPressable';
-import { AlertCircle, RefreshCw, Music2, Share2, Pencil, Trash2, Play } from 'lucide-react-native';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { AlertCircle, RefreshCw, Music2 } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { usePlaybackStore, usePlayer } from '@/features/playback';
+import { controlTintFor } from '@/features/playback/utils/playerGradient';
+import tinycolor from 'tinycolor2';
+import { MINIPLAYER_LIST_BOTTOM_PADDING } from '@/features/miniplayer/constants';
 import SongListCard from '../components/SongListCard';
-import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/features/auth';
-import { useToast } from '@/features/Toast/hooks/useToast';
-import { useBottomSheet } from '@/features/drawer';
-import { OptionsDrawer } from '@/features/drawer/components/OptionsDrawer';
-import { useLibrary } from '@/features/library/hooks/useLibrary';
-import { Playlist } from '@/features/library/types';
+import { isFavoritesPlaylist } from '@/features/library/utils/favoritesFirst';
+import { deriveCollectionControlState } from '../utils/collectionControlState';
 import { AddPlaylistModal } from '@/features/library/components/AddPlaylistModal';
 import { DeletePlaylistDialog } from '@/features/library/components/DeletePlaylistDialog';
-import { Share } from 'react-native';
-import { MEDIA_URL } from '@/api/apiClient';
+import { SharePlaylistDialog } from '@/features/library/components/SharePlaylistDialog';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const HEADER_THRESHOLD = 200;
 const ITEM_HEIGHT = 64;
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+type CollectionFromTab = 'home' | 'library' | 'search';
+
+const FROM_TAB_HREF: Record<CollectionFromTab, '/home' | '/library' | '/search'> = {
+    home: '/home',
+    library: '/library',
+    search: '/search',
+};
+
 export const CollectionScreen = () => {
-    const { id, isRemote } = useLocalSearchParams<{ id: string; isRemote: string }>();
+    const { id, isRemote, mix, from } = useLocalSearchParams<{ id: string; isRemote: string; mix: string; from: string }>();
 
     const insets = useSafeAreaInsets();
     const scrollY = useSharedValue(0);
 
     const isRemoteVal = isRemote === 'true';
+    // Personalised home mixes (?mix=<section>): read the SAME
+    // ['home', section] query the home card used, so the mix opens from
+    // cache; the normal collection query stays disabled.
+    const mixSection = (MIX_SECTION_IDS as string[]).includes(mix ?? '')
+        ? (mix as HomeSectionId)
+        : undefined;
+    const isMix = !!mixSection;
+    const mixQuery = useHomeSection(mixSection ?? 'on-repeat', isMix);
+
     const {
-        data: collection,
+        data: regularCollection,
         rawSongs,
         playbackToken,
-        isLoading,
-        isError,
-        refetch,
-    } = useCollection(id, isRemoteVal);
+        isLoading: isRegularLoading,
+        isError: isRegularError,
+        refetch: refetchRegular,
+    } = useCollection(isMix ? '' : id, isRemoteVal);
+
+    const collection = useMemo(
+        () =>
+            isMix
+                ? (mixQuery.data ? mapHomeSectionToCollection(mixSection, mixQuery.data) : undefined)
+                : regularCollection,
+        [isMix, mixSection, mixQuery.data, regularCollection],
+    );
+    const isLoading = isMix ? mixQuery.isLoading : isRegularLoading;
+    // Mix error state only when there is no data (saved/stale data wins).
+    const isError = isMix ? mixQuery.isError && !mixQuery.data : isRegularError;
+    const refetch = isMix ? mixQuery.refetch : refetchRegular;
+
+    const { user } = useAuth();
+    const isFavorite = !!collection && isFavoritesPlaylist(
+        { id: collection.id, isSystem: collection.isSystem },
+        user?.favoritesPlaylistId,
+    );
 
     const currentSong = usePlaybackStore((s) => s.currentSong);
+    const currentTrack = usePlaybackStore((s) => s.currentTrack);
     const playlistMeta = usePlaybackStore((s) => s.playlistMeta);
-    const isThisQueueActive = playlistMeta?.playlistId === collection?.id;
+    const listMeta = usePlaybackStore((s) => s.listMeta);
+    const playbackStatus = usePlaybackStore((s) => s.status);
+    const isThisQueueActive = playlistMeta?.playlistId === collection?.id
+        || listMeta?.listId === collection?.id;
+    // Installed-queue binding: startup publishes meta before the first
+    // track installs (optimistic song, `currentTrack === null`), so the
+    // control state requires an installed track on top of the meta match.
+    const controlState = deriveCollectionControlState({
+        collectionId: collection?.id,
+        playlistMetaId: playlistMeta?.playlistId ?? null,
+        listMetaId: listMeta?.listId ?? null,
+        isInstalled: isThisQueueActive && currentTrack !== null,
+        status: playbackStatus,
+    });
 
     const router = useRouter();
-    const { user } = useAuth();
-    const toast = useToast();
-    const { open, close } = useBottomSheet();
-    const { deletePlaylist, isDeleting, updatePlaylist, isUpdating } = useLibrary();
+    const navigation = useNavigation();
 
-    const [playlistToDelete, setPlaylistToDelete] = useState<Playlist | null>(null);
-    const [playlistToEdit, setPlaylistToEdit] = useState<Playlist | null>(null);
+    // ── Back (single handler for header arrow + Android hardware back) ───────
+    // Callers pass from=home|library|search; goBack navigates to that tab
+    // (never push). from=artist (Artist page discography) switches to the
+    // search tab WITHOUT resetting its nested stack, landing back on the
+    // Artist page with state and scroll intact. Without `from` (deep link):
+    // albums and mixes go Home, playlists go Library — decided from the
+    // loaded collection when known, else from the mix/isRemote params.
+    const fromTab: CollectionFromTab | undefined =
+        from === 'home' || from === 'library' || from === 'search' ? from : undefined;
 
-    const handleUpdatePlaylist = async (data: { name?: string; description?: string; isPublic?: boolean }) => {
-        if (!playlistToEdit) return;
-        try {
-            await updatePlaylist({
-                playlistId: playlistToEdit.id,
-                payload: data
-            });
-            setPlaylistToEdit(null);
-            toast.success('Playlist updated');
-            refetch();
-        } catch (error) {
-            toast.error('Failed to update playlist');
-        }
-    };
-
-    const confirmDelete = async () => {
-        if (!playlistToDelete) return;
-
-        try {
-            await deletePlaylist(playlistToDelete.id);
-            toast.success('Playlist deleted');
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            router.replace('/library');
-        } catch (error) {
-            toast.error('Failed to delete playlist');
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        } finally {
-            setPlaylistToDelete(null);
-        }
-    };
-    const shareCollection = useCallback(async () => {
-        if (!collection) return;
-        if (!collection.isRemote && !collection.isPublic) {
-            toast.error('Only public collections can be shared');
+    const goBack = useCallback(() => {
+        if (from === 'artist') {
+            // Tab switch only: router.navigate('/search') would pop the search
+            // stack back to index and lose the Artist page.
+            navigation.navigate('search' as never);
             return;
         }
-        try {
-            await Share.share({
-                title: 'Sonic',
-                message:
-                    `Listening to ${collection.title} ${collection.type} on Sonic 🎵\n${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`,
-                url: `${MEDIA_URL}/collections/${collection.id}?isRemote=${collection.isRemote}`, // mainly for iOS
+        const tab: CollectionFromTab =
+            fromTab ??
+            (collection
+                ? collection.isMix || collection.type === 'album'
+                    ? 'home'
+                    : 'library'
+                : isMix || isRemoteVal
+                    ? 'home'
+                    : 'library');
+        router.navigate(FROM_TAB_HREF[tab]);
+    }, [from, fromTab, collection, isMix, isRemoteVal, router, navigation]);
+
+    const goBackRef = useRef(goBack);
+    goBackRef.current = goBack;
+
+    // Hardware back only while this screen is focused (blur removes it).
+    useFocusEffect(
+        useCallback(() => {
+            const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+                goBackRef.current();
+                return true;
             });
-        } catch (error) {
-            toast.error('Something went worng');
-            return;
-        }
-    }, [collection, MEDIA_URL, toast]);
-
-    const handleMorePress = useCallback(() => {
-        if (!collection || collection.type !== 'playlist') return;
-
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-        const isOwner = user?.id === collection.user?.id;
-
-        const actions = [
-            {
-                label: 'Share ',
-                icon: <Icon as={Share2} size={20} className='text-foreground' />,
-                onPress: () => {
-                    close();
-                    shareCollection()
-                }
-            }
-        ];
-
-        const mappedPlaylist: Playlist = {
-            id: collection.id,
-            name: collection.title,
-            description: collection.description ?? null,
-            thumbnailUrl: Array.isArray(collection.artwork)
-                ? collection.artwork
-                : (collection.artwork ? [collection.artwork] : null),
-            isPublic: collection.isPublic ?? false,
-            createdAt: collection.releaseDate ?? '',
-            isSystem: collection.isSystem ?? false,
-        };
-
-        if (isOwner) {
-            actions.push({
-                label: "Edit Playlist",
-                icon: <Icon as={Pencil} size={20} className='text-foreground' />,
-                onPress: () => {
-                    close();
-                    setPlaylistToEdit(mappedPlaylist);
-                }
-            });
-
-            if (!collection.isSystem) {
-                actions.push({
-                    label: 'Delete Playlist',
-                    icon: <Icon as={Trash2} size={20} className='text-foreground' />,
-                    onPress: () => {
-                        close();
-                        setPlaylistToDelete(mappedPlaylist);
-                    }
-                });
-            }
-        }
-
-        open(
-            <OptionsDrawer
-                image={mappedPlaylist.thumbnailUrl ?? []}
-                title={mappedPlaylist.name}
-                subtitle={mappedPlaylist.description || "Playlist"}
-                actions={actions}
-            />
-        );
-    }, [collection, user?.id, open, close, isThisQueueActive, shareCollection]);
+            return () => subscription.remove();
+        }, []),
+    );
 
     const artworkUrl = useMemo(() => {
         if (!collection?.artwork) return undefined;
@@ -186,8 +164,22 @@ export const CollectionScreen = () => {
     }, [collection?.artwork]);
 
     const { colors: artworkColors } = useArtworkColors(artworkUrl);
-    const hero = artworkColors?.gradient ?? FALLBACK_ARTWORK_COLORS.gradient;
-    const heroBase = artworkColors?.base ?? FALLBACK_ARTWORK_COLORS.base;
+    // Sanitised `#rrggbb` tint (`primary` is always a valid hex string,
+    // unlike the raw `base`); fallback matches the service default.
+    const tintHex = artworkColors?.primary ?? FALLBACK_ARTWORK_COLORS.primary;
+
+    // Artwork-accented buttons: `controlTintFor` result as-is (the same
+    // derivation PlayerScreen uses). While extraction is still running the
+    // accent is a neutral dark grey (must match NEUTRAL_ACCENT in the
+    // headers) — never amber — and the headers animate neutral → accent
+    // when the palette resolves.
+    const { accentColor, onAccentColor } = useMemo(() => {
+        const accent = artworkColors ? controlTintFor(artworkColors) : '#2a2a2a';
+        return {
+            accentColor: accent,
+            onAccentColor: tinycolor.mostReadable(accent, ['#0a0a0a', '#FFFFFF']).toHexString(),
+        };
+    }, [artworkColors]);
 
     // ── Scroll tracking ──────────────────────────────────────────────────────
     const scrollHandler = useAnimatedScrollHandler({
@@ -197,75 +189,88 @@ export const CollectionScreen = () => {
         },
     });
 
-    const { play, playPlaylist, skipToIndex } = usePlayer();
+    const { play, playPlaylist, playList, playNext, addToQueue, skipToPlaylistIndex, skipToListIndex, removeFromQueueBySongId, pause, resume } = usePlayer();
 
+    const { handlePlay, handleSongPress, handlePlayNext, handleAddToQueue } =
+        useCollectionPlayback({
+            collection,
+            rawSongs,
+            playbackToken,
+            isThisQueueActive,
+            play,
+            playPlaylist,
+            playList,
+            playNext,
+            addToQueue,
+            skipToPlaylistIndex,
+            skipToListIndex,
+        });
 
-
-    // ── Play all ─────────────────────────────────────────────────────────────
-    const handlePlay = useCallback(() => {
-        if (!collection || collection.tracks.length === 0) return;
-
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-        if (!collection.isRemote && rawSongs?.length) {
-            // Local playlist — play the full queue at once
-            playPlaylist(rawSongs, 0, collection.id, playbackToken);
-        } else {
-            // Remote album — kick off the first track; subsequent tracks
-            // are played individually as the user taps them
-            const first = collection.tracks[0];
-            play({
-                trackName: first.title,
-                artistName: first.artist,
-                image: first.artwork,
-                externalId: first.id,
-                duration: Number(first.duration),
-            });
+    // One toggle for the hero pill + sticky header, bound to the INSTALLED
+    // queue for this collection: play when idle, pause/resume once
+    // installed, and a no-op while pending/loading (never pause/resume
+    // another queue, never queue a second start mid-startup).
+    const handleTogglePlay = useCallback(() => {
+        if (controlState === 'playing') {
+            pause();
+        } else if (controlState === 'paused') {
+            void resume();
+        } else if (controlState === 'idle') {
+            handlePlay();
         }
-    }, [collection, rawSongs, playbackToken, play, playPlaylist]);
+    }, [controlState, handlePlay, pause, resume]);
 
-    // ── Song press ───────────────────────────────────────────────────────────
-    const handleSongPress = useCallback((track: CollectionTrack) => {
-        const index = collection?.tracks.findIndex((t) => t.id === track.id) ?? -1;
-
-        if (collection && !collection.isRemote && rawSongs?.length && index !== -1) {
-            if (isThisQueueActive) {
-                // Already playing this playlist -> skip directly to index
-                skipToIndex(index);
-            } else {
-                // Play playlist starting from this index
-                playPlaylist(rawSongs, index, collection.id, playbackToken);
-            }
-            return;
-        }
-
-        if (track.songId) {
-            // Local playlist track fallback — use server song id
-            play({ songId: track.songId });
-        } else {
-            // Remote iTunes track — use externalId (iTunes track id)
-            play({
-                trackName: track.title,
-                artistName: track.artist,
-                image: track.artwork,
-                externalId: track.id,
-                duration: Number(track.duration),
-            });
-        }
-    }, [play, playPlaylist, skipToIndex, collection, isThisQueueActive, rawSongs, playbackToken]);
+    const {
+        playlistToDelete,
+        setPlaylistToDelete,
+        playlistToEdit,
+        setPlaylistToEdit,
+        playlistToShare,
+        setPlaylistToShare,
+        isSharing,
+        handleUpdatePlaylist,
+        confirmDelete,
+        confirmSharePublish,
+        handleMorePress,
+        handleSharePress,
+        canShare,
+        handleRemoveSong,
+        canRemoveSongs,
+        isRemoving,
+        isDeleting,
+        isUpdating,
+    } = useCollectionActions({
+        collection,
+        refetch,
+        isThisQueueActive,
+        removeFromQueueBySongId,
+    });
 
     // ── List ─────────────────────────────────────────────────────────────────
     const renderItem = useCallback(
-        ({ item }: { item: CollectionTrack }) => {
+        ({ item, index }: { item: CollectionTrack; index: number }) => {
             const isActive = !!currentSong && (
                 (!!item.songId && item.songId === currentSong.id) ||
+                (!!item.youtubeId && !!currentSong.youtubeId && item.youtubeId === currentSong.youtubeId) ||
                 item.id === currentSong.externalId ||
-                item.id === currentSong.lastfmId ||
+                item.id === currentSong.trackKey ||
                 item.id === currentSong.id
             );
-            return <SongListCard track={item} onPress={handleSongPress} isActive={isActive} />
+            return (
+                <SongListCard
+                    track={item}
+                    onPress={handleSongPress}
+                    onPlayNext={handlePlayNext}
+                    onAddToQueue={handleAddToQueue}
+                    isActive={isActive}
+                    hideShare={!!collection?.isMix}
+                    trackNumber={collection?.type === 'album' ? index + 1 : undefined}
+                    showArtwork={collection?.type !== 'album'}
+                    onRemove={canRemoveSongs && !isRemoving ? handleRemoveSong : undefined}
+                />
+            );
         },
-        [handleSongPress, currentSong]
+        [handleSongPress, handlePlayNext, handleAddToQueue, handleRemoveSong, canRemoveSongs, isRemoving, currentSong, collection?.isMix, collection?.type]
     );
 
     const keyExtractor = useCallback((item: CollectionTrack) => item.id, []);
@@ -285,13 +290,19 @@ export const CollectionScreen = () => {
             <View className="mb-1">
                 <CollectionAlbumHeader
                     collection={collection!}
-                    baseColor={heroBase}
                     onPlay={handlePlay}
+                    onTogglePlay={handleTogglePlay}
+                    controlState={controlState}
+                    isFavorite={isFavorite}
+                    accentColor={accentColor}
+                    onAccentColor={onAccentColor}
                     onMorePress={handleMorePress}
+                    onSharePress={handleSharePress}
+                    canShare={canShare}
                 />
             </View>
         ),
-        [collection, heroBase, handlePlay, handleMorePress]
+        [collection, handlePlay, handleTogglePlay, controlState, isFavorite, accentColor, onAccentColor, handleMorePress, handleSharePress, canShare]
     );
 
     // ── Empty state ──────────────────────────────────────────────────────────
@@ -308,18 +319,20 @@ export const CollectionScreen = () => {
                     No songs yet
                 </Text>
                 <Text className="text-muted-foreground text-sm text-center leading-relaxed">
-                    {collection?.type === 'playlist'
-                        ? 'Add songs to this playlist to get started.'
-                        : 'This album has no tracks available.'}
+                    {collection?.isMix
+                        ? 'This mix has no tracks available.'
+                        : collection?.type === 'playlist'
+                            ? 'Add songs to this playlist to get started.'
+                            : 'This album has no tracks available.'}
                 </Text>
             </View>
         ),
-        [collection?.type]
+        [collection?.type, collection?.isMix]
     );
 
     const contentStyle = useMemo(
-        () => ({ paddingTop: insets.top + 20, paddingBottom: 120 }),
-        [insets.top]
+        () => ({ paddingTop: insets.top + 56, paddingBottom: MINIPLAYER_LIST_BOTTOM_PADDING + insets.bottom }),
+        [insets.top, insets.bottom]
     );
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -327,11 +340,29 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     if (isLoading) {
         return (
-            <View className="flex-1 items-center justify-center bg-background">
-                <ActivityIndicator size="large" color="#FFD54F" />
-                <Text className="text-muted-foreground mt-4 text-sm font-sans">
-                    Loading collection…
-                </Text>
+            <View className="flex-1 bg-background">
+                <StickyCollectionHeader
+                    scrollY={scrollY}
+                    title=""
+                    insets={insets}
+                    threshold={HEADER_THRESHOLD}
+                    tracksLength={0}
+                    onBack={goBack}
+                />
+                {/* Plain ScrollView: loading scrolls must not move scrollY
+                    before the real FlatList (and its sticky header) mounts. */}
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={contentStyle}
+                >
+                    <View
+                        accessible
+                        accessibilityRole="progressbar"
+                        accessibilityLabel="Loading collection"
+                    >
+                        <CollectionSkeleton />
+                    </View>
+                </ScrollView>
             </View>
         );
     }
@@ -341,25 +372,35 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     if (isError || !collection) {
         return (
-            <View className="flex-1 items-center justify-center bg-background px-8">
-                <View className="bg-white/5 p-5 rounded-full mb-5">
-                    <Icon as={AlertCircle} size={40} className="text-muted-foreground" />
+            <View className="flex-1 bg-background">
+                <StickyCollectionHeader
+                    scrollY={scrollY}
+                    title=""
+                    insets={insets}
+                    threshold={HEADER_THRESHOLD}
+                    tracksLength={0}
+                    onBack={goBack}
+                />
+                <View className="flex-1 items-center justify-center px-8">
+                    <View className="bg-white/5 p-5 rounded-full mb-5">
+                        <Icon as={AlertCircle} size={40} className="text-muted-foreground" />
+                    </View>
+                    <Text className="text-foreground text-lg font-display mb-2 text-center">
+                        {"Couldn't load collection"}
+                    </Text>
+                    <Text className="text-muted-foreground text-sm text-center mb-8">
+                        {"It might be unavailable or there's a connection issue."}
+                    </Text>
+                    <AnimatedPressable
+                        onPress={() => refetch()}
+                        scaleTo={0.95}
+                        feedback="snappy"
+                        className="flex-row items-center gap-2 bg-amber-300 px-7 py-3 rounded-full"
+                    >
+                        <Icon as={RefreshCw} size={16} className="text-black" />
+                        <Text className="text-black font-semibold">Try Again</Text>
+                    </AnimatedPressable>
                 </View>
-                <Text className="text-foreground text-lg font-display mb-2 text-center">
-                    Couldn't load collection
-                </Text>
-                <Text className="text-muted-foreground text-sm text-center mb-8">
-                    It might be unavailable or there's a connection issue.
-                </Text>
-                <AnimatedPressable
-                    onPress={() => refetch()}
-                    scaleTo={0.95}
-                    feedback="snappy"
-                    className="flex-row items-center gap-2 bg-amber-300 px-7 py-3 rounded-full"
-                >
-                    <Icon as={RefreshCw} size={16} className="text-black" />
-                    <Text className="text-black font-semibold">Try Again</Text>
-                </AnimatedPressable>
             </View>
         );
     }
@@ -369,10 +410,12 @@ export const CollectionScreen = () => {
     // ─────────────────────────────────────────────────────────────────────────
     return (
         <View className="flex-1 bg-background">
+            {/* Top-anchored atmospheric wash: rich behind the hero, fading
+                to crisp #0a0a0a before the track list (no #000000 seam). */}
             <LinearGradient
-                colors={hero.colors}
-                locations={hero.locations}
-                className="absolute inset-0"
+                colors={[tintHex, 'rgba(10,10,10,0.65)', '#0a0a0a']}
+                locations={[0, 0.55, 1]}
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 460 }}
                 pointerEvents="none"
             />
 
@@ -382,7 +425,11 @@ export const CollectionScreen = () => {
                 insets={insets}
                 threshold={HEADER_THRESHOLD}
                 tracksLength={collection.tracks.length}
-                backRoute={collection.type === 'album' ? '/home' : '/library'}
+                onBack={goBack}
+                onTogglePlay={handleTogglePlay}
+                controlState={controlState}
+                accentColor={accentColor}
+                onAccentColor={onAccentColor}
             />
 
             <Animated.FlatList
@@ -397,7 +444,7 @@ export const CollectionScreen = () => {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={contentStyle}
-                initialNumToRender={12}
+                initialNumToRender={8}
                 maxToRenderPerBatch={10}
                 updateCellsBatchingPeriod={50}
                 windowSize={11}
@@ -418,6 +465,13 @@ export const CollectionScreen = () => {
                 onClose={() => setPlaylistToDelete(null)}
                 onConfirm={confirmDelete}
                 isDeleting={isDeleting}
+            />
+
+            <SharePlaylistDialog
+                playlist={playlistToShare}
+                onClose={() => setPlaylistToShare(null)}
+                onConfirm={confirmSharePublish}
+                isSharing={isSharing}
             />
         </View>
     );

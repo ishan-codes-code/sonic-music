@@ -1,14 +1,32 @@
 import { useEffect, useRef } from 'react';
-import { usePlaybackState, useProgress, PlaybackState as State, default as TrackPlayer, Event, useIsPlaying, RepeatMode } from '@rntp/player';
+import { AppState, AppStateStatus } from 'react-native';
+import { usePlaybackState, useProgress, default as TrackPlayer, Event, useIsPlaying, RepeatMode } from '@rntp/player';
 import { usePlaybackStore } from '../store/usePlaybackStore';
-import { extractArtworkColors } from '@/features/artwork-colors';
 import { useProgressSyncAuth } from '../hooks/useProgressSyncAuth';
 import { useSmartQueue } from '../hooks/useSmartQueue';
+import { useListQueue } from '../hooks/useListQueue';
+import { useColorPrewarm } from '../hooks/useColorPrewarm';
 import { resolveStream } from '../api/playbackApi';
 import { createPlaybackTrack } from '../utils/playbackHelpers';
+import { resolveStoreStatus, syncPlayerFromNative, syncTrackMetadata } from '../services/nativeSync';
+import { patchCachedSnapshotIndex } from '../utils/queueSnapshotCache';
 import type { PlaybackTrack } from '../types';
 
 const recoveryAttempts = new Map<string, { count: number; lastAttempt: number }>();
+
+// Bumped by resetPlaybackRecovery() so a recovery already in flight can detect
+// a server switch and exit before touching state or the native player.
+let recoveryGeneration = 0;
+
+/**
+ * Clears error-recovery attempt history and invalidates any recovery in
+ * flight. Used only by the server-switch session reset so old-server failures
+ * cannot suppress new-server recovery.
+ */
+export function resetPlaybackRecovery(): void {
+    recoveryAttempts.clear();
+    recoveryGeneration++;
+}
 
 function canAttemptRecovery(songId: string): boolean {
     const now = Date.now();
@@ -40,6 +58,7 @@ function canAttemptRecovery(songId: string): boolean {
  *
  * Also handles:
  * - Track change → update currentSong & extract artwork colors
+ * - App foreground → full native resync (tracks auto-advanced in background)
  *
  * Queue extension (radio mode auto-fill) is handled by trackPlayerService
  * so it runs in background regardless of component lifecycle.
@@ -50,11 +69,16 @@ export const PlaybackSync = () => {
     // Mount the SmartQueue orchestrator hook globally
     useSmartQueue();
 
+    // Mount the list/playlist continue-into-radio hook globally
+    useListQueue();
+
+    // Keep neighbor artwork colors warm globally
+    useColorPrewarm();
+
     const setPosition = usePlaybackStore(s => s.setPosition);
     const setDuration = usePlaybackStore(s => s.setDuration);
     const setStatus = usePlaybackStore(s => s.setStatus);
     const setError = usePlaybackStore(s => s.setError);
-    const currentTrack = usePlaybackStore(s => s.currentTrack);
 
     // Keep native background progress sync HTTP headers authenticated
     useProgressSyncAuth();
@@ -87,9 +111,11 @@ export const PlaybackSync = () => {
         if (rnkpState === undefined) return;
 
         const { status } = usePlaybackStore.getState();
+        // Shared mapping (also used by the foreground resync): null = no change.
+        const next = resolveStoreStatus(rnkpState, isPlaying, status);
 
         // 1. Error state is highest priority
-        if (rnkpState === State.Error) {
+        if (next === 'error') {
             if (status !== 'error') setError('Playback error occurred');
             return;
         }
@@ -103,17 +129,33 @@ export const PlaybackSync = () => {
         }
 
         // 3. Normal native state sync
-        if (isPlaying) {
-            if (status !== 'playing') setStatus('playing');
-        } else if (rnkpState === State.Buffering) {
-            if (status !== 'loading') setStatus('loading');
-        } else if (rnkpState === State.Ended) {
-            if (status !== 'stopped') setStatus('stopped');
-        } else {
-            // Ready/Idle but not playing = Paused
-            if (status !== 'paused' && status !== 'idle') setStatus('paused');
-        }
+        if (next) setStatus(next);
     }, [rnkpState, isPlaying, setStatus, setError, pendingJobId]);
+
+    // ── Foreground resync ──────────────────────────────────────
+    // Native events can be missed/throttled while the app is backgrounded
+    // (auto-advance, lock-screen/notification controls), leaving the store —
+    // and artwork/artist/colors/play-pause UI — stale. Re-read the live
+    // native state on mount and whenever the app returns to the foreground.
+    const appState = useRef(AppState.currentState);
+    useEffect(() => {
+        void syncPlayerFromNative();
+
+        const subscription = AppState.addEventListener(
+            'change',
+            (nextState: AppStateStatus) => {
+                if (
+                    appState.current.match(/inactive|background/) &&
+                    nextState === 'active'
+                ) {
+                    void syncPlayerFromNative();
+                }
+                appState.current = nextState;
+            }
+        );
+
+        return () => subscription.remove();
+    }, []);
 
     // ── Listeners: Error & State ─────────────────────────────────
     useEffect(() => {
@@ -121,10 +163,17 @@ export const PlaybackSync = () => {
             console.error('❌ [PlaybackError]', event.code, event.message);
 
             try {
+                // Capture the recovery generation: a server switch mid-recovery
+                // invalidates it, and every check below exits without touching
+                // the store or the native player.
+                const generation = recoveryGeneration;
+
                 const currentIndex = await TrackPlayer.getActiveMediaItemIndex();
                 if (currentIndex === null || currentIndex === undefined) return;
+                if (generation !== recoveryGeneration) return;
 
                 const queue = await TrackPlayer.getQueue();
+                if (generation !== recoveryGeneration) return;
                 const activeItem = queue[currentIndex] as PlaybackTrack;
                 if (!activeItem || !activeItem.song || !activeItem.song.id) return;
 
@@ -140,6 +189,7 @@ export const PlaybackSync = () => {
 
                 // 1. Fetch fresh song metadata and playback token from backend
                 const resolved = await resolveStream({ songId });
+                if (generation !== recoveryGeneration) return;
                 if (!resolved.playbackToken) {
                     throw new Error("No playback token returned during recovery");
                 }
@@ -148,6 +198,7 @@ export const PlaybackSync = () => {
                 const newTrack = await createPlaybackTrack(resolved.song, resolved.playbackToken, {
                     isManualAdd: activeItem.isManualAdd,
                 });
+                if (generation !== recoveryGeneration) return;
 
                 // 3. Update the trackMap in store
                 const store = usePlaybackStore.getState();
@@ -155,10 +206,12 @@ export const PlaybackSync = () => {
 
                 // 4. Record current position before replacing item to resume smoothly
                 const progress = await TrackPlayer.getProgress();
+                if (generation !== recoveryGeneration) return;
                 const resumePosition = progress.position;
 
                 // 5. Replace in the TrackPlayer queue
                 await TrackPlayer.replaceMediaItem(currentIndex, newTrack);
+                if (generation !== recoveryGeneration) return;
 
                 // 6. Play to load the new URL
                 await TrackPlayer.play();
@@ -170,11 +223,13 @@ export const PlaybackSync = () => {
                     const maxAttempts = 30; // 3 seconds timeout
                     while (attempts < maxAttempts) {
                         const currentProgress = await TrackPlayer.getProgress();
+                        if (generation !== recoveryGeneration) return;
                         if (currentProgress.duration > 0) {
                             await TrackPlayer.seekTo(resumePosition);
                             break;
                         }
                         await new Promise((resolve) => setTimeout(resolve, pollInterval));
+                        if (generation !== recoveryGeneration) return;
                         attempts++;
                     }
                 }
@@ -234,6 +289,16 @@ export const PlaybackSync = () => {
         const sub = TrackPlayer.addEventListener(Event.MediaItemTransition, async (event: any) => {
             console.log('[PlaybackSync] Transition to:', event.index, event.item?.title);
 
+            // Keep the drawer's cached seed honest across skips while it is
+            // closed: same queue, new index — no native read needed.
+            if (typeof event.index === 'number') {
+                patchCachedSnapshotIndex(event.index);
+                // Publish for reactive subscribers (skip availability): this
+                // fires on every transition, including between duplicate
+                // songs, which change no other store field.
+                usePlaybackStore.getState().setActiveIndex(event.index);
+            }
+
             // Sync repeat mode
             const nativeMode = await TrackPlayer.getRepeatMode();
             const store = usePlaybackStore.getState();
@@ -256,30 +321,8 @@ export const PlaybackSync = () => {
                 store.setManualInsertIndex(null);
 
                 if (fullTrack && fullTrack.song) {
-                    store.setCurrentSong(fullTrack.song, fullTrack);
-
-
-                    if (fullTrack.url) {
-                        const url = fullTrack.url;
-                        const streamUrl = typeof url === 'string'
-                            ? url
-                            : (typeof url === 'object' ? url.uri : undefined);
-
-                        if (streamUrl) store.setStream(streamUrl);
-                    }
-
-                    // Extract colors for the UI
-                    const artwork = fullTrack.artworkUrl ?? fullTrack.song?.image;
-                    const artworkUri = typeof artwork === 'string'
-                        ? artwork
-                        : (typeof artwork === 'object' ? artwork.uri : undefined);
-
-                    extractArtworkColors(artworkUri).then((colors) => {
-                        usePlaybackStore.getState().setTrackColors({
-                            primary: colors.primary,
-                            secondary: colors.secondary,
-                        });
-                    });
+                    // Shared with the headless handler + foreground resync
+                    await syncTrackMetadata(fullTrack);
                 }
             }
         });

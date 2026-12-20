@@ -1,4 +1,4 @@
-import type { JobItem, JobStatus } from "@/features/playback";
+import type { JobItem } from "@/features/playback";
 
 const FAKE_PROGRESS_MS = 16000;
 const ACTIVE_HOLD_PERCENT = 95;
@@ -6,21 +6,6 @@ const WAITING_HOLD_PERCENT = 90;
 const MAX_FAKE_PROGRESS_PERCENT = 99;
 
 export const PROCESSING_TICK_MS = 500;
-
-export function getDisplayStatus(status: JobStatus) {
-  switch (status) {
-    case "waiting":
-      return "Queued";
-    case "active":
-      return "Processing";
-    case "completed":
-      return "Ready";
-    case "failed":
-      return "Failed";
-    default:
-      return status;
-  }
-}
 
 export function getFakeProgress(job: JobItem, now: number) {
   if (job.status === "completed") return 100;

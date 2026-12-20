@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { Progress } from '@/components/ui/progress';
 import { Icon } from '@/components/ui/icon';
-import Animated, { FadeIn, FadeOut, Layout } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { fetchHistory } from '@/features/history/api/historyApi';
 import { useQuery } from '@tanstack/react-query';
 import { useArtworkColors } from '@/features/artwork-colors';
@@ -86,10 +86,9 @@ export function ContinueListeningCard() {
         <Animated.View
             entering={FadeIn.duration(600)}
             exiting={FadeOut}
-            layout={Layout.springify()}
             className="px-4 mt-2 mb-6"
         >
-            <TouchableOpacity activeOpacity={0.9}>
+            <TouchableOpacity activeOpacity={0.9} onPress={handleAction}>
                 <Card className="h-64 overflow-hidden border-0 rounded-[32px] bg-[#121212] shadow-2xl shadow-black/50">
                     {/* Background Artwork with Premium Gradient Overlay */}
                     {activeSong.image ? (

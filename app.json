@@ -1,24 +1,24 @@
 {
   "expo": {
-    "name": "Sonic",
+    "name": "Sonic Music",
     "slug": "sonic",
-    "version": "3.0.0",
+    "version": "4.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/sonicIcons/ios/AppIcon~ios-marketing.png",
     "scheme": "sonic",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/sonicIcons/ios/AppIcon~ios-marketing.png",
-      "buildNumber": "5"
+      "buildNumber": "6"
     },
     "android": {
-"softwareKeyboardLayoutMode": "resize",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundImage": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_background.png",
         "foregroundImage": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
         "monochromeImage": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png"
       },
-      "versionCode": 5,
+      "versionCode": 6,
       "package": "com.itsishandev.sonic",
       "intentFilters": [
         {
@@ -31,7 +31,10 @@
               "pathPrefix": "/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -43,17 +46,25 @@
     "plugins": [
       "expo-router",
       [
-  "expo-splash-screen",
-  {
-    "image": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
-    "imageWidth": 200,
-    "resizeMode": "contain",
-    "backgroundColor": "#0a0a0a"
-  }
-],
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/sonicIcons/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0a0a0a"
+        }
+      ],
       "expo-secure-store",
       "expo-font",
-      "expo-navigation-bar"
+      "expo-navigation-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

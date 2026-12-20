@@ -1,5 +1,6 @@
 // Screens
 export { LibraryScreen } from './screens/LibraryScreen';
+export { SharedPlaylistScreen } from './screens/SharedPlaylistScreen';
 
 // Hooks
 export { useLibrary } from './hooks/useLibrary';

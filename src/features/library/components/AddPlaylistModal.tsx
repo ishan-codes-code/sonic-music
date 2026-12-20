@@ -3,7 +3,6 @@ import { View, Switch, ActivityIndicator, Platform, KeyboardAvoidingView } from 
 import { Ionicons } from '@expo/vector-icons';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -15,11 +14,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { Playlist } from '../types';
+import {
+  PLAYLIST_DESCRIPTION_MAX_LENGTH,
+  PLAYLIST_NAME_MAX_LENGTH,
+  getCharCounterText,
+} from '../utils/playlistFormLimits';
 
 interface AddPlaylistModalProps {
   visible: boolean;
   onCancel: () => void;
-  onCreate?: (data: { name: string; description?: string; isPublic: boolean }) => void;
+  /** Creates always land private — publishing is a separate share action. */
+  onCreate?: (data: { name: string; description?: string }) => void;
   onUpdate?: (data: { name?: string; description?: string; isPublic?: boolean }) => void;
   isCreating?: boolean;
   isUpdating?: boolean;
@@ -39,6 +44,10 @@ export const AddPlaylistModal = ({
 }: AddPlaylistModalProps) => {
   const isEditMode = !!playlist;
   const isPending = isCreating || isUpdating;
+  // System playlists (Favorites) can't be renamed: the name field is
+  // read-only and the name is never sent (description + Public link stay
+  // editable).
+  const isSystemPlaylist = playlist?.isSystem === true;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -61,7 +70,7 @@ export const AddPlaylistModal = ({
   }, [visible, playlist, defaultName]);
 
   const hasChanges = isEditMode
-    ? name.trim() !== playlist.name ||
+    ? (!isSystemPlaylist && name.trim() !== playlist.name) ||
     description.trim() !== (playlist.description ?? '') ||
     isPublic !== playlist.isPublic
     : true;
@@ -83,7 +92,7 @@ export const AddPlaylistModal = ({
       const trimmedDesc = description.trim();
       const originalDesc = playlist.description ?? '';
 
-      if (trimmedName !== playlist.name) {
+      if (trimmedName !== playlist.name && !isSystemPlaylist) {
         updateData.name = trimmedName;
       }
       if (trimmedDesc !== originalDesc) {
@@ -101,11 +110,19 @@ export const AddPlaylistModal = ({
         onCreate({
           name: name.trim(),
           description: description.trim() || undefined,
-          isPublic,
         });
       }
     }
   };
+
+  // Both fields share border/focus styling; only the error state differs
+  // (name is the only validated field).
+  const nameCounter = getCharCounterText(name.length, PLAYLIST_NAME_MAX_LENGTH);
+  const descriptionCounter = getCharCounterText(
+    description.length,
+    PLAYLIST_DESCRIPTION_MAX_LENGTH,
+  );
+  const fieldBorder = error ? 'border-destructive' : 'border-border/50 focus:border-amber-300';
 
   return (
     <AlertDialog open={visible} onOpenChange={(open) => !open && onCancel()}>
@@ -127,7 +144,12 @@ export const AddPlaylistModal = ({
 
           <View className="gap-5">
             <View className="gap-2">
-              <Text className="text-muted-foreground text-xs font-heading-medium uppercase ml-1 tracking-wider">Playlist Name</Text>
+              <View className="flex-row items-center justify-between">
+                <Text className="text-[10px] font-heading uppercase tracking-[2px] text-muted-foreground">Playlist Name</Text>
+                {nameCounter && (
+                  <Text className="text-[10px] font-heading text-muted-foreground">{nameCounter}</Text>
+                )}
+              </View>
               <Input
                 value={name}
                 onChangeText={(text) => {
@@ -135,51 +157,69 @@ export const AddPlaylistModal = ({
                   if (text.trim()) setError(null);
                 }}
                 placeholder="My Awesome Playlist"
-                className={error ? 'border-destructive' : 'border-border/50 focus:border-amber-300'}
-                autoFocus
+                maxLength={PLAYLIST_NAME_MAX_LENGTH}
+                className={fieldBorder}
+                autoFocus={!isEditMode}
+                editable={!isSystemPlaylist}
               />
-              {error && <Text className="text-destructive text-[10px] mt-1 ml-1">{error}</Text>}
+              {error ? (
+                <Text className="text-destructive text-xs mt-1.5">{error}</Text>
+              ) : isSystemPlaylist ? (
+                <Text className="text-muted-foreground text-xs mt-1.5">Favorites can&apos;t be renamed</Text>
+              ) : null}
             </View>
 
             <View className="gap-2">
-              <Text className="text-muted-foreground text-xs font-heading-medium uppercase ml-1 tracking-wider">Description (Optional)</Text>
+              <View className="flex-row items-center justify-between">
+                <Text className="text-[10px] font-heading uppercase tracking-[2px] text-muted-foreground">Description (Optional)</Text>
+                {descriptionCounter && (
+                  <Text className="text-[10px] font-heading text-muted-foreground">{descriptionCounter}</Text>
+                )}
+              </View>
               <Input
                 value={description}
                 onChangeText={setDescription}
                 placeholder="What's this playlist about?"
                 multiline
-                className="min-h-[80px] py-3 h-auto border-border/50 focus:border-amber-300"
+                maxLength={PLAYLIST_DESCRIPTION_MAX_LENGTH}
+                // No height cap: the box grows with its text and maxLength
+                // bounds it (~7 lines), so it never scrolls internally and
+                // Android never draws its scroll indicator. (TextInput has no
+                // scrollEnabled/indicator props — a cap would reintroduce it.)
+                className={`min-h-[80px] py-3 h-auto ${fieldBorder}`}
                 textAlignVertical="top"
               />
             </View>
 
-            <View className="flex-row items-center justify-between bg-accent/30 p-4 rounded-xl border border-border/50">
-              <View className="flex-row items-center gap-3">
+            {isEditMode && (
+              <View className="flex-row items-center gap-3 bg-accent/30 p-4 rounded-xl border border-border/50">
                 <View className="bg-amber-500/20 p-2 rounded-lg">
                   <Ionicons name="globe-outline" size={18} color="#fbbf24" />
                 </View>
-                <View>
-                  <Text className="text-foreground text-sm font-sans-bold">Public Playlist</Text>
-                  <Text className="text-muted-foreground text-[10px] font-sans">Others can see this collection</Text>
+                <View className="flex-1">
+                  <Text className="text-foreground text-sm font-sans-bold">Public link</Text>
+                  <Text className="text-muted-foreground text-[10px] font-sans mt-0.5">Anyone with the link can view and save a copy</Text>
                 </View>
+                <Switch
+                  value={isPublic}
+                  onValueChange={setIsPublic}
+                  trackColor={{ false: '#374151', true: '#fbbf24' }}
+                  thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
+                />
               </View>
-              <Switch
-                value={isPublic}
-                onValueChange={setIsPublic}
-                trackColor={{ false: '#374151', true: '#fbbf24' }}
-                thumbColor={Platform.OS === 'ios' ? undefined : '#fff'}
-              />
-            </View>
+            )}
           </View>
 
-          <AlertDialogFooter className="mt-2">
-            <AlertDialogCancel disabled={isPending} className="border-border/50">
-              <Text className="font-heading">Cancel</Text>
+          <AlertDialogFooter className="mt-2 gap-3 flex-row items-center justify-between">
+            <AlertDialogCancel asChild disabled={isPending}>
+              <Button variant="outline" className="flex-1 border-border/50">
+                <Text className="font-heading">Cancel</Text>
+              </Button>
             </AlertDialogCancel>
             <Button
               onPress={handleSubmit}
               disabled={isPending || !name.trim() || (isEditMode && !hasChanges)}
-              className="bg-amber-500 min-w-[100px] shadow-lg shadow-amber-500/20"
+              className="flex-1 bg-amber-500 shadow-lg shadow-amber-500/20"
             >
               {isPending ? (
                 <ActivityIndicator size="small" color="#fff" />
