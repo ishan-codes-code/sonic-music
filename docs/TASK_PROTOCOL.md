@@ -47,9 +47,8 @@ Manual verification is done separately by the project owner. For routine develop
 
 - `npx tsc --noEmit` — TypeScript check (TS 5.9 installed; see `docs/TOOLING.md` for the exact
   invocation and its current state).
-- `npx expo lint` — ESLint via the Expo config. NOTE: `npm run lint` currently fails before
-  linting because its `prelint` hook points at a missing script (see `docs/TOOLING.md`).
-  Invoke the linter directly until that is fixed.
+- `npx expo lint` (or `npm run lint`) — ESLint via the Expo config. (The broken `prelint` hook
+  was removed 2026-12-20; see `docs/TOOLING.md`.)
 - Syntax/build checks when practical (e.g. reload the dev client route you touched).
 
 Do not introduce test infrastructure, write extensive tests, or add CI unless explicitly requested.

@@ -83,17 +83,16 @@ example, no QR-code server entry yet) are tracked in
 
 ```bash
 npm install
-npx expo start              # dev server (open with the dev build)
-npx expo run:android        # prebuild + run on Android (or run:ios)
+npm start                 # dev server (open with the dev build)
+npm run android           # prebuild + run on Android (or ios / web)
+npm run lint
 eas build -p android --profile preview     # or: development | production
-npx tsc --noEmit            # type check
+npx tsc --noEmit          # type check
 ```
 
-`npm start` / `npm run android|ios|web|lint` currently fail before starting:
-`package.json` pre-hooks call the missing `scripts/generate-project-docs.js`.
-Invoke `npx expo …` / `npx tsc` directly instead (see
-[docs/TOOLING.md](docs/TOOLING.md)). The `postinstall` `patch-package` step
-is a harmless no-op (there is no `patches/` directory).
+The `postinstall` `patch-package` step exits 0 with "No patch files found"
+(there is no `patches/` directory) — harmless noise on install. Tooling
+history: [docs/TOOLING.md](docs/TOOLING.md).
 
 ## Environment variables
 

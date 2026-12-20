@@ -92,8 +92,8 @@ Lightweight only. Pure-helper suites exist (`node:test`, beside the module under
 - Routine checks: `npx tsc --noEmit` (clean baseline), the node suites
   (`npx tsc -p tsconfig.test.json --outDir /tmp/sonic-test-build`, then
   `NODE_PATH=<repo>/node_modules node --test /tmp/sonic-test-build/.../*.test.js`), and
-  `npx expo lint` (red baseline: 26 errors, 105 warnings — see `docs/TOOLING.md`). Invoke them
-  directly; the `npm run` wrappers are broken.
+  `npx expo lint` (red baseline: 26 errors, 105 warnings — see `docs/TOOLING.md`). `npm run lint`
+  is valid again (broken pre-hooks removed 2026-12-20).
 - Do not add test infrastructure, extensive tests, or CI unless explicitly requested.
 - Manual verification is done separately by the project owner.
 
@@ -121,5 +121,5 @@ Lightweight only. Pure-helper suites exist (`node:test`, beside the module under
 - Real audio URL is `song.streamUrl` + `playbackToken` header (both server-issued, per server). There is no `BASE_URL`-derived playback URL helper; stream URLs and playback tokens never carry across a server switch.
 - `trackMap` mirrors full tracks because RNTP v5 strips custom props. Clearing the native queue without clearing `trackMap` resurrects stale songs.
 - `getRecommendations()` returns `[]` on any error, so radio fails silently if `/recommend` is missing.
-- `package.json` pre-hooks reference missing `scripts/generate-project-docs.js`, so `npm start` / `npm run android|ios|web|lint` fail before running; invoke `npx expo …` / `npx tsc` directly. `postinstall` runs `patch-package` with no `patches/` dir (harmless noise). Full report: `docs/TOOLING.md`.
+- The broken `docs:*` / `pre*` npm hooks (missing `scripts/generate-project-docs.js`) were removed 2026-12-20, so `npm start` / `npm run android|ios|web|lint` work directly again. `postinstall` runs `patch-package` with no `patches/` dir (exits 0, harmless noise). History: `docs/TOOLING.md`.
 - `SocialAuthButtons` renders nothing functional. `validateLogin` (min 6) and `validateSignup` (min 8) disagree on password length.

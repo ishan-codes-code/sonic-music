@@ -1097,7 +1097,7 @@
 | `assets/` | Fonts (`ClashDisplay`, `Satoshi`), images (auth/maintenance art), platform icons, `version.json` (OTA version) |
 | `docs/` | Agent + architecture documentation (audit, impact list, this reference, inventory, contracts, decisions, skills, tooling) |
 | `app.json` | Expo config: name/slug/version, scheme, icons, splash, plugins, Android intent filters, OTA channel |
-| `package.json` | Deps, Expo scripts (several pre-hooks broken — see `docs/TOOLING.md`) |
+| `package.json` | Deps, Expo scripts (broken pre-hooks removed 2026-12-20 — see `docs/TOOLING.md`) |
 | `eas.json` | EAS build profiles (development / preview / production APK) |
 | `tsconfig.json` | Strict TS, `@/*` → `src/*`, excludes `ditched/` |
 | `tsconfig.test.json` | node:test compile config (`tsc -p tsconfig.test.json`); standalone because the expo base cannot emit node CJS |
@@ -1111,7 +1111,7 @@
 | `README.md` | Project overview, features, backend connection, run/build commands. |
 
 Directories that intentionally DO NOT exist: `android/`, `ios/` (managed prebuild via `expo run:*` / EAS),
-`scripts/` (referenced by broken npm hooks), `patches/` (referenced by `postinstall`), any test directory.
+`scripts/` (formerly referenced by the removed broken npm hooks), `patches/` (referenced by `postinstall`), any test directory.
 
 ## 2. Entry points
 
